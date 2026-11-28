@@ -76,6 +76,9 @@ class PMRFCodesView extends NativeView {
 		linksBox = addText("", 12, 52.25, 128, 60.75, 10, false, TextFormatAlign.CENTER);
 		linksBox.name = "linksBox";
 		linksBox.selectable = false;
+		// PMRFCodesPopupGraphic's linksBox is multiline and word-wrapped.
+		linksBox.multiline = true;
+		linksBox.wordWrap = true;
 
 		closeButton = ownControl(new GameButton("Close"));
 		closeButton.name = "close_bt";

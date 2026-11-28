@@ -22,6 +22,7 @@ class LoadoutsPopup extends Popup {
 	private var display:Null<PlayerDisplay>;
 	private var art:Null<GetLevelsView>;
 	private var holder:Null<DisplayObjectContainer>;
+	private var scroll:Null<pr2.ui.CustomScrollBar>;
 	private var listings:Array<LoadoutListing> = [];
 	private var selected:Null<LoadoutListing>;
 	private var loadButton:Null<GameButton>;
@@ -51,7 +52,15 @@ class LoadoutsPopup extends Popup {
 		cancelBinding = LobbyArt.bind(DisplayUtil.directChildByName(art, "cancel_bt"), startFadeOut);
 		loadBinding = LobbyArt.bind(loadButton, applySelected);
 		saveBinding = LobbyArt.bind(saveButton, saveSelected);
-		if (holder != null) holder.addEventListener(MouseEvent.MOUSE_WHEEL, onWheel);
+		// Flash LoadoutsPopup extends GetLevelsPopup, whose CustomScrollBar scrolls
+		// the list (it had no mouse-wheel scrolling).
+		if (holder != null) {
+			scroll = new pr2.ui.CustomScrollBar();
+			scroll.x = 119;
+			scroll.y = -86;
+			art.addChild(scroll);
+			scroll.init(holder, 160, 158);
+		}
 		updateButtons();
 	}
 
@@ -140,17 +149,15 @@ class LoadoutsPopup extends Popup {
 	public function listingFillForTests(index:Int):Int return listings[index].fillForTests();
 	public function selectListingForTests(index:Int):Void select(listings[index]);
 
-	private function onWheel(e:MouseEvent):Void {
-		if (holder == null) return;
-		var minY = Math.min(0, 158 - listings.length * 68);
-		holder.y = Math.max(minY - 85, Math.min(-85, holder.y + e.delta * 12));
-	}
 
 	override public function remove():Void {
 		LobbyArt.unbind(cancelBinding);
 		LobbyArt.unbind(loadBinding);
 		LobbyArt.unbind(saveBinding);
-		if (holder != null) holder.removeEventListener(MouseEvent.MOUSE_WHEEL, onWheel);
+		if (scroll != null) {
+			scroll.remove();
+			scroll = null;
+		}
 		for (listing in listings) listing.remove();
 		listings = [];
 		holder = null;
@@ -224,7 +231,8 @@ private class LoadoutListing extends Sprite {
 		field.name = name;
 		FlashTextBox.applyXflBox(field, x, y, width, height);
 		field.selectable = false;
-		field.defaultTextFormat = new TextFormat(NativeAssets.font(FontAsset.Interface), size, 0, name == "loadoutNum");
+		// PresetListingGraphic's fields are all regular Verdana (loadoutNum included).
+		field.defaultTextFormat = new TextFormat(NativeAssets.font(FontAsset.Interface), size, 0, false);
 		return field;
 	}
 
