@@ -179,6 +179,13 @@ class GameSelect<T> extends NativeControl {
 		// follows on the removed row must not redraw a missing option.
 		if (index < 0 || index >= options.length) return;
 		while (row.numChildren > 0) row.removeChildAt(0);
+		// The whole row is the hit area, as Flash's CellRenderer is. The skin below
+		// is a 9-slice-scaled shape, and OpenFL hit-tests those against their
+		// unscaled art, which left most of each row unclickable.
+		row.graphics.clear();
+		row.graphics.beginFill(0xFFFFFF, 0);
+		row.graphics.drawRect(0, 0, Math.max(1, controlWidth - 4 - (options.length > visibleRowCount() ? 16 : 0)), ROW_HEIGHT);
+		row.graphics.endFill();
 		var selected = index == selectedIndex;
 		var asset = selected ? (hovered ? StaticSvg.CellSelectedOver : StaticSvg.CellSelectedUp) : (hovered ? StaticSvg.CellOver : StaticSvg.CellUp);
 		var skin = new Sprite();
