@@ -144,15 +144,19 @@ class SuperSecretOptionsView extends NativeView {
 	}
 
 	/** A colour swatch just after a checkbox's label, centred on the label text. */
+	private static inline var SWATCH_SCALE:Float = 0.65;
+
 	private function swatchBeside(box:GameCheckBox, name:String):pr2.lobby.account.ColorPicker {
 		var picker = new pr2.lobby.account.ColorPicker();
 		picker.name = name;
 		picker.direction = pr2.lobby.account.ColorPicker.LEFT;
+		// About the checkbox's size; the colour popup opens on the stage, unscaled.
+		picker.scaleX = picker.scaleY = SWATCH_SCALE;
 		addChild(picker);
 		var label = box.labelField;
 		var size = picker.getBounds(picker);
-		picker.x = box.x + label.x + label.textWidth + 4 + 8 - size.x;
-		picker.y = box.y + label.y + label.height / 2 - size.height / 2 - size.y;
+		picker.x = box.x + label.x + label.textWidth + 4 + 6 - size.x * SWATCH_SCALE;
+		picker.y = box.y + label.y + label.height / 2 - (size.y + size.height / 2) * SWATCH_SCALE;
 		return picker;
 	}
 
