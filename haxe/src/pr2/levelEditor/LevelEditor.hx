@@ -68,6 +68,8 @@ class LevelEditor extends Page {
 	public var blockGrid(default, null):Null<BlockGridLines>;
 	/** Port-only Super Secret Options overlay: blocks rotated about 0,0 (see RotationCollisionGhosts). */
 	public var rotationGhosts(default, null):Null<RotationCollisionGhosts>;
+	/** Port-only Super Secret Options overlay: the level boundary the camera normally stops at. */
+	public var mapBoundary(default, null):Null<MapBoundaryLines>;
 	/** The block the last visualizer Ctrl-click left from, and which of its turns it went to. */
 	private var rotationJumpBlock:Null<EditorBlockObject>;
 	private var rotationJumpIndex:Int = -1;
@@ -176,6 +178,8 @@ class LevelEditor extends Page {
 		layerContainer.addChild(blockLayer);
 		rotationGhosts = new RotationCollisionGhosts();
 		layerContainer.addChild(rotationGhosts);
+		mapBoundary = new MapBoundaryLines();
+		layerContainer.addChild(mapBoundary);
 		SuperSecretOptions.onChange = syncRotationVisualizer;
 		attachArtLayers();
 		centerOnStart();
@@ -931,6 +935,11 @@ class LevelEditor extends Page {
 				if (rotationGhosts.parent != null) rotationGhosts.parent.removeChild(rotationGhosts);
 			}
 			rotationGhosts = null;
+			if (mapBoundary != null) {
+				mapBoundary.clear();
+				if (mapBoundary.parent != null) mapBoundary.parent.removeChild(mapBoundary);
+			}
+			mapBoundary = null;
 			rotationJumpBlock = null;
 			if (SuperSecretOptions.onChange == syncRotationVisualizer) SuperSecretOptions.onChange = null;
 			selectedBlock = null;
@@ -1009,6 +1018,9 @@ class LevelEditor extends Page {
 		if (rotationGhosts != null) {
 			// Port-only overlay, above every layer so the copies always show.
 			layerContainer.addChild(rotationGhosts);
+		}
+		if (mapBoundary != null) {
+			layerContainer.addChild(mapBoundary);
 		}
 		activeDrawLayer = drawLayers[0];
 		activeObjectLayer = objectLayers[0];
@@ -1305,6 +1317,11 @@ class LevelEditor extends Page {
 	}
 
 	private function syncRotationVisualizer():Void {
+		if (mapBoundary != null) {
+			mapBoundary.visible = SuperSecretOptions.showMapBoundary;
+			mapBoundary.setColor(SuperSecretOptions.mapBoundaryColor);
+			if (!mapBoundary.visible) mapBoundary.clear();
+		}
 		var on = SuperSecretOptions.rotationCollisionVisualizer;
 		if (rotationGhosts != null) {
 			rotationGhosts.visible = on;
@@ -1316,9 +1333,9 @@ class LevelEditor extends Page {
 			rotationJumpBlock = null;
 			rotationJumpIndex = -1;
 			if (menu != null) menu.showSentRotation(null);
-			// Back inside the normal camera range.
-			setPos(posX, posY);
 		}
+		// Back inside the camera range the options now allow, and redraw the overlays.
+		setPos(posX, posY);
 	}
 
 	/** Keeps the rotated copies in step with block edits (checked every few frames). */
@@ -1416,11 +1433,13 @@ class LevelEditor extends Page {
 		// 275 centring that Flash keeps on the page itself.
 		// The rotation visualizer's copies lie on the other side of 0,0, so it
 		// opens the camera to the mirrored area as well.
+		if (SuperSecretOptions.cameraBypassBoundary) return value;
 		var far = SuperSecretOptions.rotationCollisionVisualizer ? LEVEL_WIDTH - BASE_HALF_STAGE_WIDTH / displayScale : -BASE_HALF_STAGE_WIDTH / displayScale;
 		return BASE_HALF_STAGE_WIDTH + clamp(value - BASE_HALF_STAGE_WIDTH, -LEVEL_WIDTH + BASE_HALF_STAGE_WIDTH / displayScale, far);
 	}
 
 	private function clampScrollY(value:Float):Float {
+		if (SuperSecretOptions.cameraBypassBoundary) return value;
 		var far = SuperSecretOptions.rotationCollisionVisualizer ? LEVEL_HEIGHT - BASE_HALF_STAGE_HEIGHT / displayScale : -BASE_HALF_STAGE_HEIGHT / displayScale;
 		return BASE_HALF_STAGE_HEIGHT + clamp(value - BASE_HALF_STAGE_HEIGHT, -LEVEL_HEIGHT + BASE_HALF_STAGE_HEIGHT / displayScale, far);
 	}
@@ -1442,6 +1461,11 @@ class LevelEditor extends Page {
 			positionLayer(rotationGhosts, 1);
 			if (rotationGhosts.visible) rotationGhosts.drawAround(-(posX - BASE_HALF_STAGE_WIDTH), -(posY - BASE_HALF_STAGE_HEIGHT),
 				BASE_HALF_STAGE_WIDTH / displayScale, BASE_HALF_STAGE_HEIGHT / displayScale);
+		}
+		if (mapBoundary != null) {
+			positionLayer(mapBoundary, 1);
+			if (mapBoundary.visible) mapBoundary.drawAround(-(posX - BASE_HALF_STAGE_WIDTH), -(posY - BASE_HALF_STAGE_HEIGHT),
+				BASE_HALF_STAGE_WIDTH / displayScale, BASE_HALF_STAGE_HEIGHT / displayScale, LEVEL_WIDTH, LEVEL_HEIGHT);
 		}
 		for (layer in drawLayers) {
 			positionLayer(layer, layer.layerScale);

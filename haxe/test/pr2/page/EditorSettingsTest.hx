@@ -659,6 +659,25 @@ class EditorSettingsTest {
 		pr2.levelEditor.SuperSecretOptions.rotationCollisionVisualizer = false;
 		assertEquals(false, label.visible, "turning it off hides the label");
 		assertTrue(editor.posY <= 0, "and brings the camera back inside the level");
+
+		editor.setPos(275 + 5000, 200 + 5000);
+		assertClose(275 - 275, editor.posX, "normally the camera stops at the level's left edge");
+		pr2.levelEditor.SuperSecretOptions.cameraBypassBoundary = true;
+		editor.setPos(275 + 5000, 200 + 5000);
+		assertClose(275 + 5000, editor.posX, "bypassing the boundary lets the camera past it (x)");
+		assertClose(200 + 5000, editor.posY, "bypassing the boundary lets the camera past it (y)");
+		assertEquals(false, editor.mapBoundary.visible, "the map boundary starts hidden");
+		pr2.levelEditor.SuperSecretOptions.mapBoundaryColor = 0x00FF00;
+		pr2.levelEditor.SuperSecretOptions.showMapBoundary = true;
+		assertEquals(true, editor.mapBoundary.visible, "Map boundary shows the outline");
+		assertEquals(0x00FF00, editor.mapBoundary.color, "in the swatch colour");
+		editor.setPos(275 + 100, 200 + 100);
+		var edge = editor.mapBoundary.getBounds(editor.mapBoundary);
+		assertClose(-1, edge.x, "the outline runs down level x = 0 (2 px wide)", 0.5);
+		assertClose(-1, edge.y, "and along level y = 0", 0.5);
+		assertTrue(edge.width > 300 && edge.height > 300, "drawn across the view around the corner");
+		pr2.levelEditor.SuperSecretOptions.cameraBypassBoundary = false;
+		assertClose(275 - 275, editor.posX, "turning the bypass off brings the camera back inside");
 		editor.remove();
 		LevelEditor.secretComboClock = haxe.Timer.stamp;
 		pr2.levelEditor.SuperSecretOptions.resetForTests();

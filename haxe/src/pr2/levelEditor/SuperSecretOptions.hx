@@ -14,6 +14,14 @@ class SuperSecretOptions {
 	**/
 	public static var rotationCollisionVisualizer(default, set):Bool = false;
 
+	/** Lets the editor camera scroll past the level boundary that normally stops it. */
+	public static var cameraBypassBoundary(default, set):Bool = false;
+
+	/** Draws the level boundary the camera normally stops at, in `mapBoundaryColor`. */
+	public static var showMapBoundary(default, set):Bool = false;
+
+	public static var mapBoundaryColor(default, set):Int = 0xFF0000;
+
 	/** Called whenever a toggle changes. */
 	public static var onChange:Null<Void->Void>;
 
@@ -24,9 +32,33 @@ class SuperSecretOptions {
 		return value;
 	}
 
+	private static function set_cameraBypassBoundary(value:Bool):Bool {
+		if (cameraBypassBoundary == value) return value;
+		cameraBypassBoundary = value;
+		if (onChange != null) onChange();
+		return value;
+	}
+
+	private static function set_showMapBoundary(value:Bool):Bool {
+		if (showMapBoundary == value) return value;
+		showMapBoundary = value;
+		if (onChange != null) onChange();
+		return value;
+	}
+
+	private static function set_mapBoundaryColor(value:Int):Int {
+		if (mapBoundaryColor == value) return value;
+		mapBoundaryColor = value;
+		if (onChange != null) onChange();
+		return value;
+	}
+
 	/** Back to the defaults (deterministic tests). */
 	public static function resetForTests():Void {
-		rotationCollisionVisualizer = false;
 		onChange = null;
+		rotationCollisionVisualizer = false;
+		cameraBypassBoundary = false;
+		showMapBoundary = false;
+		mapBoundaryColor = 0xFF0000;
 	}
 }
