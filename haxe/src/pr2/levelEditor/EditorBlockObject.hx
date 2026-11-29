@@ -29,6 +29,9 @@ class EditorBlockObject extends Sprite {
 	public var segY(default, null):Int;
 	public var options(default, null):String;
 	public var deleteable:Bool = true;
+	/** Flash BlockObject.lastX/lastY: the attach or last accepted drop position (not updated by replayed moves). */
+	public var lastX:Float;
+	public var lastY:Float;
 	private final display:Sprite;
 	private var highlight:Null<Sprite>;
 	private var deleteButton:Null<EditorNativeGraphic>;
@@ -52,8 +55,8 @@ class EditorBlockObject extends Sprite {
 		this.code = code;
 		this.type = type;
 		this.options = options;
-		this.x = x;
-		this.y = y;
+		this.x = lastX = x;
+		this.y = lastY = y;
 		segX = Std.int(x / LevelEditor.segSize);
 		segY = Std.int(y / LevelEditor.segSize);
 		name = "editorBlock_" + segX + "_" + segY;
@@ -181,13 +184,7 @@ class EditorBlockObject extends Sprite {
 		dragTo(stageX, stageY);
 		dragging = false;
 		alpha = 1;
-		var nextSegX = Math.round(x / LevelEditor.segSize);
-		var nextSegY = Math.round(y / LevelEditor.segSize);
-		x = dragStartX;
-		y = dragStartY;
-		if (dragMoved || nextSegX != segX || nextSegY != segY) {
-			editor.blockLayer.moveBlockToSeg(this, nextSegX, nextSegY);
-		}
+		editor.blockLayer.dropBlock(this, x, y, dragStartX, dragStartY);
 		editor.selectBlock(this);
 	}
 
@@ -221,7 +218,8 @@ class EditorBlockObject extends Sprite {
 
 	private function blockPressed(event:MouseEvent):Void {
 		if (editor.selectedToolSidebar == "blocks" && editor.selectedToolId == "delete") {
-			editor.deleteBlock(this);
+			// Flash's delete tool removes the blockArray occupant of the clicked cell.
+			editor.deleteSelectedBlockAt(event.stageX, event.stageY);
 			event.stopImmediatePropagation();
 			return;
 		}

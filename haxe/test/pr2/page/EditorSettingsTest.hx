@@ -90,6 +90,7 @@ class EditorSettingsTest {
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testLayerFocusClearsCrossLayerSelection", testLayerFocusClearsCrossLayerSelection);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testSelectedBlockButtonsClearNeighbours", testSelectedBlockButtonsClearNeighbours);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBlockDragPlacement", testBlockDragPlacement);
+		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testFlashBlockReplayStacksStartBlock", testFlashBlockReplayStacksStartBlock);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testModalPopupBlocksEditorInput", testModalPopupBlocksEditorInput);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBlockObjectInteractions", testBlockObjectInteractions);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testObjectDeleterLifecycle", testObjectDeleterLifecycle);
@@ -1103,6 +1104,36 @@ class EditorSettingsTest {
 		return null;
 	}
 
+	// Flash BlockObject.endDrag records "d<dragged index>" when a block lands on another
+	// one, and the replay skips deleting start blocks while the move overwrites the
+	// target cell, so undo + redo leaves the start block stacked on the replaced block.
+	private static function testFlashBlockReplayStacksStartBlock():Void {
+		var editor = new LevelEditor();
+		editor.initialize();
+		var layer = editor.blockLayer;
+		assertEquals(4, layer.saveArray.length, "Flash records the four start blocks as attach actions");
+		assertTrue(!layer.undo(), "start-block actions cannot be undone");
+		var start = layer.blocks[0];
+		var stagePoint = layer.localToGlobal(new Point(start.x - LevelEditor.segSize + 15, start.y - LevelEditor.segSize + 15));
+		var brick = layer.addBlockAtStage(ObjectCodes.BLOCK_BRICK, BlockType.Brick, stagePoint.x, stagePoint.y, false);
+		assertNotNull(brick, "a block can be placed diagonally above the start block");
+		var cellX = brick.segX;
+		var cellY = brick.segY;
+		layer.moveBlockToSeg(start, cellX, cellY);
+		assertEquals(4, layer.blocks.length, "dropping the start block replaces the block below the drop");
+		assertEquals("d0", layer.saveArray[5], "Flash logs a delete of the dragged start block, not the replaced block");
+		assertEquals("m0;" + Std.int(cellX * LevelEditor.segSize) + ";" + Std.int(cellY * LevelEditor.segSize), layer.saveArray[6], "then logs the move");
+		assertTrue(layer.undo(), "the move can be undone");
+		assertEquals(5, layer.blocks.length, "undo replays the log: the brick returns");
+		assertTrue(layer.redo(), "the move can be redone");
+		assertEquals(5, layer.blocks.length, "redo keeps the brick because the replayed delete targets the start block");
+		var stacked = [for (block in layer.blocks) if (block.segX == cellX && block.segY == cellY) block];
+		assertEquals(2, stacked.length, "the start block and the brick share one cell after undo and redo");
+		assertEquals(start.code, layer.getBlockAtSeg(cellX, cellY).code, "the start block owns the cell");
+		assertEquals(layer.numChildren - 1, layer.getChildIndex(layer.getBlockAtSeg(cellX, cellY)), "the moved start block is drawn on top");
+		editor.remove();
+	}
+
 	private static function testBlockDragPlacement():Void {
 		var editor = new LevelEditor();
 		editor.initialize();
@@ -1125,7 +1156,7 @@ class EditorSettingsTest {
 		editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE, true, false, nextPoint.x, nextPoint.y));
 		assertEquals(count, editor.blockLayer.blocks.length, "block drag placement skips occupied segments");
 		editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP, true, false, nextPoint.x, nextPoint.y));
-		assertEquals(1, editor.blockLayer.saveArray.length, "one block drag records one history snapshot instead of serializing every mouse move");
+		assertEquals(6, editor.blockLayer.saveArray.length, "Flash logs the four start blocks and then one attach action per placed block");
 		editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE, true, false, nextPoint.x + LevelEditor.segSize, nextPoint.y));
 		assertEquals(count, editor.blockLayer.blocks.length, "block drag placement stops on mouse up");
 		editor.remove();

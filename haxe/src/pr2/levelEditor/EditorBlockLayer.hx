@@ -5,83 +5,79 @@ import openfl.geom.Point;
 import pr2.level.Level.LevelBlock;
 import pr2.level.BlockType;
 import pr2.level.ObjectCodes;
-import pr2.level.LevelDecoder;
 
 class EditorBlockLayer extends Sprite {
+	// Flash BlockBackground keeps an action log (saveArray) rather than snapshots:
+	// "o<code>;x;y[;options]" attaches, "m<index>;x;y" moves objArray[index] and
+	// "d<index>" deletes it. Undo/redo clear the layer and replay the whole log, so
+	// the replay inherits Flash's quirks: attaches skip the occupancy check, moves
+	// overwrite whatever occupies the target cell, and a drop onto another block
+	// records a delete of the dragged block's index. Replaying such a log can leave
+	// two blocks (a start block included) stacked in one cell, as in Flash.
+	private static inline final START_ACTIONS = 4;
+
 	public final editor:LevelEditor;
+	/** Flash objArray: every attached block in attach order. */
 	public final blocks:Array<EditorBlockObject> = [];
-	public final saveArray:Array<String> = [];
-	public final redoArray:Array<String> = [];
+	public var saveArray(default, null):Array<String> = [];
+	public var redoArray(default, null):Array<String> = [];
+	/** Flash blockArray: one block per cell; may disagree with `blocks` after a replay. */
 	private final blocksBySeg:Map<String, EditorBlockObject> = new Map();
-	private var initialSaveString:String = "";
-	private var historyBatchDepth:Int = 0;
-	private var historyBatchDirty:Bool = false;
 
 	public function new(editor:LevelEditor) {
 		super();
 		this.editor = editor;
 		name = "editorBlockLayer";
-		addInitialStartBlocks();
-		initialSaveString = getSaveString();
+		addStartPositions();
 	}
 
 	public function resetToInitialBlocks():Void {
-		historyBatchDepth = 0;
-		historyBatchDirty = false;
 		editor.selectBlock(null);
-		while (blocks.length > 0) {
-			removeBlock(blocks[blocks.length - 1], false);
-		}
-		blocksBySeg.clear();
-		addInitialStartBlocks();
-		initialSaveString = getSaveString();
-		saveArray.resize(0);
-		redoArray.resize(0);
+		clearBlocks();
+		saveArray = [];
+		redoArray = [];
+		addStartPositions();
 		notifyHistoryChanged();
 	}
 
-	private function addInitialStartBlocks():Void {
+	private function addStartPositions():Void {
 		for (code in ObjectCodes.BLOCK_START1...ObjectCodes.BLOCK_START4 + 1) {
-			var start = addBlockAtLocal(code, BlockType.Start, code * LevelEditor.segSize + 10000, LevelEditor.segSize * 2 + 10000, false);
-			start.deleteable = false;
+			addObject(code, Std.int(code * LevelEditor.segSize + 10000), Std.int(LevelEditor.segSize * 2 + 10000), false);
 		}
 	}
 
-	public function addBlockAtStage(code:Int, type:Null<BlockType>, stageX:Float, stageY:Float, select:Bool = true):Null<EditorBlockObject> {
-		var point = globalToLocal(new Point(stageX - 15, stageY - 15));
-		var segX = Math.round(point.x / LevelEditor.segSize);
-		var segY = Math.round(point.y / LevelEditor.segSize);
-		var existing = getBlockAtSeg(segX, segY);
-		if (existing != null) {
+	private function addObject(code:Int, localX:Int, localY:Int, select:Bool):Null<EditorBlockObject> {
+		if (getBlockAtPos(localX, localY) != null) {
 			return null;
 		}
-		var block = addBlockAtLocal(code, type, point.x, point.y, select);
-		recordSnapshot();
+		var block = attachObject(code, localX, localY, "", select);
+		recordAction("o" + code + ";" + localX + ";" + localY);
 		return block;
+	}
+
+	public function addBlockAtStage(code:Int, type:Null<BlockType>, stageX:Float, stageY:Float, select:Bool = true):Null<EditorBlockObject> {
+		// Flash BlockObjectPlacer.dropObject: addObject(code, round(pt.x - 15), round(pt.y - 15)).
+		var point = globalToLocal(new Point(stageX, stageY));
+		return addObject(code, Math.round(point.x - 15), Math.round(point.y - 15), select);
 	}
 
 	public function getBlockAtSeg(segX:Int, segY:Int):Null<EditorBlockObject> {
 		return blocksBySeg.get(segKey(segX, segY));
 	}
 
-	public function beginHistoryBatch():Void {
-		historyBatchDepth++;
+	/** Flash BlockBackground.getBlockAt: the blockArray occupant of the rounded cell. */
+	public function getBlockAtPos(localX:Float, localY:Float):Null<EditorBlockObject> {
+		return getBlockAtSeg(Math.round(localX / LevelEditor.segSize), Math.round(localY / LevelEditor.segSize));
 	}
 
-	public function endHistoryBatch():Void {
-		if (historyBatchDepth <= 0) {
-			return;
-		}
-		historyBatchDepth--;
-		if (historyBatchDepth == 0 && historyBatchDirty) {
-			historyBatchDirty = false;
-			recordSnapshot();
-		}
-	}
+	// Flash records every placed block as its own action; there is no batching.
+	public function beginHistoryBatch():Void {}
+
+	public function endHistoryBatch():Void {}
 
 	public function getBlockAtStage(stageX:Float, stageY:Float):Null<EditorBlockObject> {
-		var point = globalToLocal(new Point(stageX - 15, stageY - 15));
-		return getBlockAtSeg(Math.round(point.x / LevelEditor.segSize), Math.round(point.y / LevelEditor.segSize));
+		var point = globalToLocal(new Point(stageX, stageY));
+		return getBlockAtPos(point.x - 15, point.y - 15);
 	}
 
 	public function removeBlock(block:EditorBlockObject, record:Bool = true):Void {
@@ -89,33 +85,90 @@ class EditorBlockLayer extends Sprite {
 		if (index < 0) {
 			return;
 		}
+		if (record) {
+			recordAction("d" + index);
+		}
+		detachBlock(block);
+	}
+
+	/** Flash BlockObject.remove: clears the block's own cell (whoever occupies it) and splices objArray. */
+	private function detachBlock(block:EditorBlockObject):Void {
 		if (editor.selectedBlock == block) {
 			editor.selectBlock(null);
 		}
-		blocks.splice(index, 1);
-		blocksBySeg.remove(segKey(block.segX, block.segY));
-		block.remove();
-		if (record) {
-			recordSnapshot();
+		var key = segKey(block.segX, block.segY);
+		if (blocksBySeg.exists(key)) {
+			blocksBySeg.remove(key);
 		}
+		var index = blocks.indexOf(block);
+		if (index >= 0) {
+			blocks.splice(index, 1);
+		}
+		block.remove();
 	}
 
+	/**
+		Flash BlockObject.endDrag for a block dropped at local (dropX, dropY).
+		The dragged block's own position is restored first, as in Flash.
+	**/
+	public function dropBlock(block:EditorBlockObject, dropX:Float, dropY:Float, dragStartX:Float, dragStartY:Float):Void {
+		if (blocks.indexOf(block) < 0) {
+			return;
+		}
+		var seg = LevelEditor.segSize;
+		var newX = Math.round(dropX / seg) * seg;
+		var newY = Math.round(dropY / seg) * seg;
+		block.x = block.lastX;
+		block.y = block.lastY;
+		var blockAt = getBlockAtPos(newX, newY);
+		var overwrite = true;
+		if (blockAt != null && blockAt != block) {
+			if (isStartBlockCode(blockAt.code)) {
+				overwrite = false;
+			} else {
+				// Flash records the dragged block's index here, not the replaced block's.
+				recordAction("d" + blocks.indexOf(block));
+				detachBlock(blockAt);
+			}
+		}
+		if (overwrite) {
+			block.lastX = newX;
+			block.lastY = newY;
+			block.x = newX;
+			block.y = newY;
+		}
+		moveBlock(block.segX, block.segY, Math.round(block.x / seg), Math.round(block.y / seg));
+		// DrawObject.endDrag: x/y rounded, then Flash's own `x != startX || y == startY` test.
+		block.x = Math.round(block.x);
+		block.y = Math.round(block.y);
+		if (block.x != dragStartX || block.y == dragStartY) {
+			recordAction("m" + blocks.indexOf(block) + ";" + Std.int(block.x) + ";" + Std.int(block.y));
+		}
+		addChild(block);
+	}
+
+	/** Flash BlockBackground.moveBlock: moves the occupant of the origin cell, overwriting the target cell. */
+	private function moveBlock(originX:Int, originY:Int, destX:Int, destY:Int):Void {
+		var block = getBlockAtSeg(originX, originY);
+		if (block == null) {
+			return;
+		}
+		blocksBySeg.remove(segKey(originX, originY));
+		blocksBySeg.set(segKey(destX, destY), block);
+		block.setSeg(destX, destY);
+		addChild(block);
+	}
+
+	/** Compatibility wrapper for programmatic moves (tests): a drop of the block onto the cell. */
 	public function moveBlockToSeg(block:EditorBlockObject, nextSegX:Int, nextSegY:Int):Bool {
 		if (blocks.indexOf(block) < 0) {
 			return false;
 		}
-		var existing = getBlockAtSeg(nextSegX, nextSegY);
-		if (existing != null && existing != block) {
-			if (!existing.deleteable) {
-				return false;
-			}
-			removeBlock(existing, false);
-		}
-		blocksBySeg.remove(segKey(block.segX, block.segY));
-		block.setSeg(nextSegX, nextSegY);
-		blocksBySeg.set(segKey(block.segX, block.segY), block);
-		recordSnapshot();
-		return true;
+		var before = saveArray.length;
+		var startX = block.x;
+		var startY = block.y;
+		dropBlock(block, nextSegX * LevelEditor.segSize, nextSegY * LevelEditor.segSize, startX, startY);
+		return saveArray.length != before;
 	}
 
 	public function updateBlockControlScales():Void {
@@ -125,26 +178,22 @@ class EditorBlockLayer extends Sprite {
 	}
 
 	public function loadBlocks(decodedBlocks:Array<LevelBlock>):Void {
-		historyBatchDepth = 0;
-		historyBatchDirty = false;
+		// Flash LevelEditor.setSaveString -> GamePage.decodeBlockString turns the
+		// level's blocks into "o" actions, so a loaded level's blocks are undoable.
 		editor.selectBlock(null);
-		while (blocks.length > 0) {
-			removeBlock(blocks[blocks.length - 1], false);
-		}
-		blocksBySeg.clear();
+		clearBlocks();
+		var actions:Array<String> = [];
 		for (decoded in decodedBlocks) {
-			var block = addBlockAtLocal(decoded.code, typeForCode(decoded.code), decoded.worldX, decoded.worldY, false, decoded.options);
-			block.deleteable = !isStartBlockCode(decoded.code);
+			actions.push("o" + (decoded.code - 100) + ";" + decoded.worldX + ";" + decoded.worldY + (decoded.options != "" ? ";" + decoded.options : ""));
 		}
-		initialSaveString = getSaveString();
-		saveArray.resize(0);
-		redoArray.resize(0);
+		saveArray = actions;
+		redoArray = [];
+		replay();
 		notifyHistoryChanged();
 	}
 
-	public function recordBlockOptionsChanged():Void {
-		recordSnapshot();
-	}
+	// Flash never records block option changes; undo/redo replays the attach options.
+	public function recordBlockOptionsChanged():Void {}
 
 	public function refreshItemBlocksForAllowedItems(allowedItems:Array<Int>):Int {
 		var changed = 0;
@@ -156,30 +205,28 @@ class EditorBlockLayer extends Sprite {
 		return changed;
 	}
 
+	public function canUndo():Bool {
+		return saveArray.length > START_ACTIONS;
+	}
+
 	public function undo():Bool {
-		if (saveArray.length == 0) {
+		if (saveArray.length <= START_ACTIONS) {
 			return false;
 		}
-		var snapshot = saveArray.pop();
-		if (snapshot != null) {
-			redoArray.push(snapshot);
-		}
-		rebuildFromSaveString(saveArray.length == 0 ? initialSaveString : saveArray[saveArray.length - 1]);
+		redoArray.push(saveArray.pop());
+		replay();
 		notifyHistoryChanged();
 		return true;
 	}
 
 	public function redo():Bool {
-		if (redoArray.length == 0) {
-			return false;
+		var had = redoArray.length > 0;
+		if (had) {
+			saveArray.push(redoArray.pop());
 		}
-		var snapshot = redoArray.pop();
-		if (snapshot != null) {
-			saveArray.push(snapshot);
-			rebuildFromSaveString(snapshot);
-		}
+		replay();
 		notifyHistoryChanged();
-		return true;
+		return had;
 	}
 
 	public function getSaveString():String {
@@ -189,10 +236,12 @@ class EditorBlockLayer extends Sprite {
 		var lastCode = 0;
 		for (block in blocks) {
 			var code = block.code - 100;
-			var relX = block.segX - lastX;
-			var relY = block.segY - lastY;
-			lastX = block.segX;
-			lastY = block.segY;
+			var blockX = Std.int(block.x / LevelEditor.segSize);
+			var blockY = Std.int(block.y / LevelEditor.segSize);
+			var relX = blockX - lastX;
+			var relY = blockY - lastY;
+			lastX = blockX;
+			lastY = blockY;
 			var row = relX + ";" + relY;
 			if (code != lastCode || block.options != "") {
 				lastCode = code;
@@ -207,19 +256,69 @@ class EditorBlockLayer extends Sprite {
 	}
 
 	public function remove():Void {
-		while (blocks.length > 0) {
-			removeBlock(blocks[blocks.length - 1], false);
-		}
-		blocksBySeg.clear();
-		saveArray.resize(0);
-		redoArray.resize(0);
+		clearBlocks();
+		saveArray = [];
+		redoArray = [];
 		if (parent != null) {
 			parent.removeChild(this);
 		}
 	}
 
-	private function addBlockAtLocal(code:Int, type:Null<BlockType>, localX:Float, localY:Float, select:Bool, options:String = ""):EditorBlockObject {
-		var block = new EditorBlockObject(editor, code, type, snap(localX), snap(localY), options);
+	private function clearBlocks():Void {
+		var i = blocks.length - 1;
+		while (i >= 0) {
+			if (editor.selectedBlock == blocks[i]) {
+				editor.selectBlock(null);
+			}
+			blocks[i].remove();
+			i--;
+		}
+		blocks.resize(0);
+		blocksBySeg.clear();
+	}
+
+	/** Flash ObjectBackground.draw after clear(): replay the action log from the start. */
+	private function replay():Void {
+		editor.selectBlock(null);
+		clearBlocks();
+		for (action in saveArray) {
+			if (action == null || action.length == 0) {
+				continue;
+			}
+			var body = action.substr(1);
+			switch (action.charAt(0)) {
+				case "o":
+					var parts = body.split(";");
+					var options = parts.length > 3 ? parts.slice(3).join(";") : "";
+					attachObject(Std.parseInt(parts[0]), parseNumber(parts[1]), parseNumber(parts[2]), options, false);
+				case "m":
+					var parts = body.split(";");
+					var block = blocks[Std.parseInt(parts[0])];
+					if (block != null) {
+						var seg = LevelEditor.segSize;
+						moveBlock(block.segX, block.segY, Math.floor(parseNumber(parts[1]) / seg), Math.floor(parseNumber(parts[2]) / seg));
+					}
+				case "d":
+					var block = blocks[Std.parseInt(body)];
+					if (block == null) {
+						// Flash throws on the null object here, which ends the replay.
+						break;
+					}
+					if (!isStartBlockCode(block.code)) {
+						detachBlock(block);
+					}
+				default:
+			}
+		}
+	}
+
+	/** Flash BlockBackground.attachObject: no occupancy check, the cell's previous occupant stays drawn. */
+	private function attachObject(code:Int, localX:Float, localY:Float, options:String, select:Bool):EditorBlockObject {
+		if (code < 100) {
+			code += 100;
+		}
+		var block = new EditorBlockObject(editor, code, typeForCode(code), snap(localX), snap(localY), options);
+		block.deleteable = !isStartBlockCode(code);
 		blocks.push(block);
 		blocksBySeg.set(segKey(block.segX, block.segY), block);
 		addChild(block);
@@ -229,37 +328,21 @@ class EditorBlockLayer extends Sprite {
 		return block;
 	}
 
-	private function recordSnapshot():Void {
-		if (historyBatchDepth > 0) {
-			historyBatchDirty = true;
-			return;
-		}
-		var snapshot = getSaveString();
-		var previous = saveArray.length == 0 ? initialSaveString : saveArray[saveArray.length - 1];
-		if (snapshot == previous) {
-			return;
-		}
-		saveArray.push(snapshot);
-		redoArray.resize(0);
+	private function recordAction(action:String):Void {
+		saveArray.push(action);
+		redoArray = [];
 		notifyHistoryChanged();
-	}
-
-	private function rebuildFromSaveString(saveString:String):Void {
-		editor.selectBlock(null);
-		while (blocks.length > 0) {
-			removeBlock(blocks[blocks.length - 1], false);
-		}
-		blocksBySeg.clear();
-		for (decoded in LevelDecoder.decodeBlocks("m4", saveString)) {
-			var block = addBlockAtLocal(decoded.code, typeForCode(decoded.code), decoded.worldX, decoded.worldY, false, decoded.options);
-			block.deleteable = !isStartBlockCode(decoded.code);
-		}
 	}
 
 	private function notifyHistoryChanged():Void {
 		if (editor.menu != null) {
 			editor.menu.updateUndoRedoState();
 		}
+	}
+
+	private static function parseNumber(value:String):Float {
+		var parsed = Std.parseFloat(value);
+		return Math.isNaN(parsed) ? 0 : parsed;
 	}
 
 	private static inline function snap(value:Float):Int {
