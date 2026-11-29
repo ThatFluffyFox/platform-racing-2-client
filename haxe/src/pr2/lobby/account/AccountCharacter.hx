@@ -44,7 +44,10 @@ class AccountCharacter extends Sprite {
 		this.head = headId;
 		this.body = bodyId;
 		this.feet = feetId;
-		display = new CharacterView(0, -1, null, "stand", {head: headId, body: bodyId, feet: feetId}, [hatId, 1, 1, 1]);
+		// Part art is tessellated into GPU triangle meshes (`GpuVectorMesh`) once per
+		// part, so the idle animation transforms them on the GPU instead of repainting
+		// each part on the CPU every frame.
+		display = new CharacterView(0, -1, null, "stand", {head: headId, body: bodyId, feet: feetId}, [hatId, 1, 1, 1], true);
 		// The neutral rig retains the authored ~0.15 root matrix, so the wrapper
 		// remains at scale 1 exactly like Flash's Character instance.
 		addChild(display);

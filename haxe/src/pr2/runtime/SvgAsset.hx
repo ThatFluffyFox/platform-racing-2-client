@@ -29,6 +29,14 @@ class SvgAsset {
 	}
 
 	/**
+		`create`, but as a GPU triangle mesh (`GpuVectorMesh`) when the art converts;
+		otherwise the ordinary vector shape. The mesh is built once per asset.
+	**/
+	public static function createMesh(assetPath:String):Shape {
+		return get(assetPath).createMeshShape();
+	}
+
+	/**
 		Renders an SVG plus its static text elements. The `format.svg` Graphics
 		backend deliberately no-ops `renderText`, so source-derived presentation
 		frames containing authored text otherwise appear blank. TextFields retain
@@ -187,7 +195,7 @@ class SvgAsset {
 		hat's eye) show a dark fringe. Returns false for hairline art, which
 		keeps using the colour transform.
 	**/
-	public static function applySolidTint(shape:Shape, assetPath:String, color:Int):Bool {
+	public static function applySolidTint(shape:Shape, assetPath:String, color:Int, mesh:Bool = false):Bool {
 		var key = assetPath + "#" + StringTools.hex(color & 0xFFFFFF, 6);
 		var svg = tinted.get(key);
 		if (svg == null) {
@@ -201,7 +209,7 @@ class SvgAsset {
 			tinted.set(key, svg);
 		}
 		if (svg.usesHairlines()) return false;
-		svg.drawInto(shape);
+		if (mesh) svg.drawMeshInto(shape); else svg.drawInto(shape);
 		shape.transform.colorTransform = new openfl.geom.ColorTransform();
 		return true;
 	}
@@ -590,6 +598,38 @@ private class SvgDocument {
 	}
 
 	public function usesHairlines():Bool return hasHairlines;
+
+	private var meshRendered:Null<Shape>;
+	private var meshTried:Bool = false;
+
+	private function meshGraphics():Null<Graphics> {
+		if (!meshTried) {
+			meshTried = true;
+			if (!hasHairlines) {
+				var shape = new Shape();
+				if (GpuVectorMesh.convert(rendered.graphics, shape.graphics)) meshRendered = shape;
+			}
+		}
+		return meshRendered == null ? null : meshRendered.graphics;
+	}
+
+	public function createMeshShape():Shape {
+		var graphics = meshGraphics();
+		if (graphics == null) return createShape();
+		var shape = new Shape();
+		shape.graphics.copyFrom(graphics);
+		return shape;
+	}
+
+	public function drawMeshInto(shape:Shape):Void {
+		var graphics = meshGraphics();
+		if (graphics == null) {
+			drawInto(shape);
+			return;
+		}
+		shape.graphics.clear();
+		shape.graphics.copyFrom(graphics);
+	}
 
 	public function drawInto(shape:Shape):Void {
 		shape.graphics.clear();

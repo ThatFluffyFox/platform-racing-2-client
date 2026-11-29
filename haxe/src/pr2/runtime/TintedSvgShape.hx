@@ -11,11 +11,18 @@ import openfl.geom.ColorTransform;
 class TintedSvgShape extends Shape {
 	public final assetPath:String;
 	public var tintColor(default, null):Int = -1;
+	/** Draw as a GPU triangle mesh (`GpuVectorMesh`) where the art converts. */
+	public final gpuMesh:Bool;
 
-	public function new(assetPath:String) {
+	public function new(assetPath:String, gpuMesh:Bool = false) {
 		super();
 		this.assetPath = assetPath;
-		graphics.copyFrom(SvgAsset.create(assetPath).graphics);
+		this.gpuMesh = gpuMesh;
+		graphics.copyFrom(authored().graphics);
+	}
+
+	private function authored():Shape {
+		return gpuMesh ? SvgAsset.createMesh(assetPath) : SvgAsset.create(assetPath);
 	}
 
 	/** Back to the SVG's own authored colours. */
@@ -23,7 +30,7 @@ class TintedSvgShape extends Shape {
 		if (tintColor == -1) return;
 		tintColor = -1;
 		graphics.clear();
-		graphics.copyFrom(SvgAsset.create(assetPath).graphics);
+		graphics.copyFrom(authored().graphics);
 		transform.colorTransform = new ColorTransform();
 	}
 
@@ -31,7 +38,7 @@ class TintedSvgShape extends Shape {
 		color &= 0xFFFFFF;
 		if (color == tintColor) return;
 		tintColor = color;
-		if (!SvgAsset.applySolidTint(this, assetPath, color)) {
+		if (!SvgAsset.applySolidTint(this, assetPath, color, gpuMesh)) {
 			transform.colorTransform = new ColorTransform(0, 0, 0, 1, (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 0);
 		}
 	}

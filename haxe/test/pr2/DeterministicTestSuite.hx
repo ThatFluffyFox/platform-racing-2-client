@@ -133,6 +133,7 @@ import pr2.runtime.FrameClockTest;
 import pr2.runtime.FrameRateDiagnosticsTest;
 import pr2.runtime.FrameRateSettingsTest;
 import pr2.runtime.SvgAssetTest;
+import pr2.runtime.GpuVectorMeshTest;
 import pr2.ui.EmblemLoaderTest;
 import pr2.ui.ArrowButtonsTest;
 import pr2.ui.GuildNameTest;
@@ -155,6 +156,7 @@ class DeterministicTestSuite {
 		DeterministicTestMode.runSuite("FrameRateDiagnosticsTest", ["runtime"], FrameRateDiagnosticsTest.main);
 		DeterministicTestMode.runSuite("FrameRateSettingsTest", ["runtime"], FrameRateSettingsTest.main);
 		DeterministicTestMode.runSuite("SvgAssetTest", ["runtime", "ui", "character", "level-rendering"], SvgAssetTest.main);
+		DeterministicTestMode.runSuite("GpuVectorMeshTest", ["runtime", "character"], GpuVectorMeshTest.main);
 		DeterministicTestMode.runSuite("GpNotificationTest", ["ui"], GpNotificationTest.main);
 		DeterministicTestMode.runSuite("NativePresentationFoundationTest", ["ui", "runtime"], NativePresentationFoundationTest.main);
 		DeterministicTestMode.runSuite("EmblemLoaderTest", ["ui"], EmblemLoaderTest.main);

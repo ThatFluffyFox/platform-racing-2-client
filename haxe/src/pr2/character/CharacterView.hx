@@ -103,6 +103,7 @@ class CharacterView extends Sprite {
 	private var authoredColors:Bool = false;
 	private var idleTicking:Bool = false;
 	private var superJumpWobbleRandom:Void->Float = Math.random;
+	private var gpuVectorParts:Bool = false;
 	private var partBitmapCacheEnabled:Bool = #if pr2_explicit_character_part_bitmap_cache true #else false #end;
 	/**
 		The part cache density last applied from Options > characters
@@ -127,9 +128,11 @@ class CharacterView extends Sprite {
 		?rig:CharacterRigDefinition,
 		state:String = "stand",
 		?partIds:CharacterViewPartIds,
-		?hatIds:Array<Int>
+		?hatIds:Array<Int>,
+		gpuVectorParts:Bool = false
 	) {
 		super();
+		this.gpuVectorParts = gpuVectorParts;
 		mouseEnabled = false;
 		mouseChildren = false;
 		this.primaryColor = primaryColor;
@@ -367,18 +370,18 @@ class CharacterView extends Sprite {
 		container.setChildIndex(artwork, 0);
 		if (isEmptyPart(kind, partId(kind))) return;
 		var channels = partVariant(kind, partId(kind));
-		addFixedLayer(artwork, channels.fixedBelow, "staticBelow");
-		var primary = new pr2.runtime.TintedSvgShape(partChannelAsset(channels, "primary", kind));
+		addFixedLayer(artwork, channels.fixedBelow, "staticBelow", gpuVectorParts);
+		var primary = new pr2.runtime.TintedSvgShape(partChannelAsset(channels, "primary", kind), gpuVectorParts);
 		primary.name = "primary";
 		artwork.addChild(primary);
-		var fixed = SvgAsset.create(partChannelAsset(channels, "static", kind));
+		var fixed = partShape(partChannelAsset(channels, "static", kind));
 		fixed.name = "static";
 		artwork.addChild(fixed);
-		addFixedLayer(artwork, channels.fixedUnderSecondary, "staticUnderSecondary");
-		var secondary = new pr2.runtime.TintedSvgShape(partChannelAsset(channels, "secondary", kind));
+		addFixedLayer(artwork, channels.fixedUnderSecondary, "staticUnderSecondary", gpuVectorParts);
+		var secondary = new pr2.runtime.TintedSvgShape(partChannelAsset(channels, "secondary", kind), gpuVectorParts);
 		secondary.name = "secondary";
 		artwork.addChild(secondary);
-		addFixedLayer(artwork, channels.fixedAbove, "staticAbove");
+		addFixedLayer(artwork, channels.fixedAbove, "staticAbove", gpuVectorParts);
 		applyPartColorToArtwork(kind, artwork);
 	}
 
@@ -404,18 +407,18 @@ class CharacterView extends Sprite {
 		var artwork = new Sprite();
 		artwork.name = "artwork";
 		slot.addChild(artwork);
-		addFixedLayer(artwork, channels.fixedBelow, "staticBelow");
-		var primary = new pr2.runtime.TintedSvgShape(channels.primary);
+		addFixedLayer(artwork, channels.fixedBelow, "staticBelow", gpuVectorParts);
+		var primary = new pr2.runtime.TintedSvgShape(channels.primary, gpuVectorParts);
 		primary.name = "primary";
 		artwork.addChild(primary);
-		var fixed = SvgAsset.create(channels.fixed);
+		var fixed = partShape(channels.fixed);
 		fixed.name = "static";
 		artwork.addChild(fixed);
-		addFixedLayer(artwork, channels.fixedUnderSecondary, "staticUnderSecondary");
-		var secondary = new pr2.runtime.TintedSvgShape(channels.secondary);
+		addFixedLayer(artwork, channels.fixedUnderSecondary, "staticUnderSecondary", gpuVectorParts);
+		var secondary = new pr2.runtime.TintedSvgShape(channels.secondary, gpuVectorParts);
 		secondary.name = "secondary";
 		artwork.addChild(secondary);
-		addFixedLayer(artwork, channels.fixedAbove, "staticAbove");
+		addFixedLayer(artwork, channels.fixedAbove, "staticAbove", gpuVectorParts);
 		applyHatColorToArtwork(index, artwork);
 		if (channels.overlayAnimation != null) {
 			var overlay = new Sprite();
@@ -643,15 +646,15 @@ class CharacterView extends Sprite {
 		var index = artwork.getChildIndex(previous);
 		artwork.removeChild(previous);
 		var asset = animation.frames[frame - 1];
-		var replacement:Shape = animation.channel == "static" ? SvgAsset.create(asset) : new pr2.runtime.TintedSvgShape(asset);
+		var replacement:Shape = animation.channel == "static" ? partShape(asset) : new pr2.runtime.TintedSvgShape(asset, gpuVectorParts);
 		replacement.name = animation.channel;
 		artwork.addChildAt(replacement, index);
 	}
 
 	/** Adds static art from above or below the tinted channels; parts without any skip it. **/
-	public static function addFixedLayer(parent:Sprite, asset:Null<String>, name:String):Void {
+	public static function addFixedLayer(parent:Sprite, asset:Null<String>, name:String, gpuMesh:Bool = false):Void {
 		if (asset == null) return;
-		var shape = SvgAsset.create(asset);
+		var shape = gpuMesh ? SvgAsset.createMesh(asset) : SvgAsset.create(asset);
 		shape.name = name;
 		parent.addChild(shape);
 	}
@@ -713,6 +716,27 @@ class CharacterView extends Sprite {
 	}
 
 	public function effectTarget(slotName:String):Null<Sprite> return slot(slotName);
+
+	/**
+		Draw part and hat art as GPU triangle meshes (`GpuVectorMesh`) instead of
+		CPU-rasterized vectors. For characters that draw vectors (the lobby previews):
+		their idle animation rotates every part each frame, which made OpenFL repaint
+		and re-upload every part every frame; meshes are transformed on the GPU.
+	**/
+	public function setGpuVectorParts(enabled:Bool):Void {
+		if (gpuVectorParts == enabled) return;
+		gpuVectorParts = enabled;
+		for (slotName in slotKinds.keys()) {
+			var container = slot(slotName);
+			if (container != null) createPartArtwork(container, slotKinds.get(slotName));
+		}
+		for (index in 0...hatSlots.length) createHatArtwork(index);
+		applyHatAttachments();
+	}
+
+	private function partShape(asset:String):Shape {
+		return gpuVectorParts ? SvgAsset.createMesh(asset) : SvgAsset.create(asset);
+	}
 
 	/** Enables or disables explicit character-part and hat BitmapData caches. */
 	public function setPartBitmapCacheEnabled(enabled:Bool):Void {

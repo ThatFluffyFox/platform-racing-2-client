@@ -211,10 +211,6 @@ private class LoadoutListing extends Sprite {
 		var bodyColor2 = playerDisplay != null && playerDisplay.bodySelect.isPartEpic(preset.body) ? preset.bodyColor2 : -1;
 		var feetColor2 = playerDisplay != null && playerDisplay.feetSelect.isPartEpic(preset.feet) ? preset.feetColor2 : -1;
 		preview.setColors(preset.hatColor, hatColor2, preset.headColor, headColor2, preset.bodyColor, bodyColor2, preset.feetColor, feetColor2);
-		// Ten idling thumbnails drawn as vectors made OpenFL re-rasterize and re-upload
-		// every rotating part every frame, pinning a CPU core. Thumbnails use the
-		// race-time part bitmap cache instead, which is built once per part.
-		preview.display.setPartBitmapCacheEnabled(true);
 		// PresetListing.as compensates for CharacterGraphic's authored 0.15
 		// animation transform to produce a final thumbnail scale of 0.13.
 		preview.scaleX = preview.scaleY = 0.13 * (1 / AccountCharacter.INTERNAL_GRAPHIC_SCALE);
