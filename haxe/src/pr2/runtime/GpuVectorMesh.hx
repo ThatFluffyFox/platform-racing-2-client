@@ -51,14 +51,14 @@ class GpuVectorMesh {
 		Returns false, leaving `target` untouched, if the art uses a feature this
 		converter does not reproduce.
 	**/
-	public static function convert(source:Graphics, target:Graphics):Bool {
+	public static function convert(source:Graphics, target:Graphics, ?geometryKey:String):Bool {
 		var commands = readCommands(source);
 		if (commands == null) return false;
 		var tolerance = flatteningTolerance(commands);
 		var groups = buildFillGroups(commands, tolerance);
 		if (groups == null) return false;
 		target.clear();
-		for (group in groups) emitGroup(group, target);
+		for (index in 0...groups.length) emitGroup(groups[index], target, geometryKey == null ? null : geometryKey + "#" + index);
 		return true;
 	}
 
@@ -235,8 +235,18 @@ class GpuVectorMesh {
 
 	// ------------------------------------------------------------------ sweep
 
-	private static function emitGroup(group:FillGroup, target:Graphics):Void {
-		var key = (group.nonZero ? "n" : "e") + group.subpaths.map(function(path) return path.join(",")).join("|");
+	/**
+		`key` names the group's geometry when the caller knows it (an SVG asset's
+		recoloured copies share their outlines); otherwise the outline itself is the key.
+	**/
+	private static function emitGroup(group:FillGroup, target:Graphics, ?key:String):Void {
+		if (key == null) key = (group.nonZero ? "n" : "e") + group.subpaths.map(function(path) return path.join(",")).join("|");
+		else {
+			// Guard the shared key with the outline's shape counts.
+			var points = 0;
+			for (path in group.subpaths) points += path.length;
+			key = (group.nonZero ? "n" : "e") + key + ":" + group.subpaths.length + ":" + points;
+		}
 		var mesh = meshCache.get(key);
 		if (mesh == null) {
 			mesh = triangulate(group.subpaths, group.nonZero);

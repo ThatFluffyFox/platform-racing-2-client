@@ -206,6 +206,8 @@ class SvgAsset {
 			root.set("fill", "#000000");
 			applyNamedTints(root, new Map(), [], color & 0xFFFFFF);
 			svg = new SvgDocument(document.toString());
+			// A solid tint only recolours fills: the outlines match the asset's.
+			svg.geometryKey = assetPath;
 			tinted.set(key, svg);
 		}
 		if (svg.usesHairlines()) return false;
@@ -221,6 +223,7 @@ class SvgAsset {
 		if (svg == null) {
 			var content = prepare(loadText(assetPath));
 			svg = new SvgDocument(content);
+			svg.geometryKey = assetPath;
 			parsed.set(assetPath, svg);
 		}
 		return svg;
@@ -599,6 +602,8 @@ private class SvgDocument {
 
 	public function usesHairlines():Bool return hasHairlines;
 
+	/** Names this document's outlines for `GpuVectorMesh`'s geometry cache. */
+	public var geometryKey:Null<String>;
 	private var meshRendered:Null<Shape>;
 	private var meshTried:Bool = false;
 
@@ -607,7 +612,7 @@ private class SvgDocument {
 			meshTried = true;
 			if (!hasHairlines) {
 				var shape = new Shape();
-				if (GpuVectorMesh.convert(rendered.graphics, shape.graphics)) meshRendered = shape;
+				if (GpuVectorMesh.convert(rendered.graphics, shape.graphics, geometryKey)) meshRendered = shape;
 			}
 		}
 		return meshRendered == null ? null : meshRendered.graphics;
