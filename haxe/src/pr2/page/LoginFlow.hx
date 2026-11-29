@@ -318,6 +318,8 @@ class LoginFlow extends pr2.display.Removable {
 		// must send an empty name here too. `userName` is still used elsewhere
 		// (connecting message, socket-username fallback).
 		var payloadUserName = loginToken != "" ? "" : userName;
+		LobbySession.loginUserName = payloadUserName;
+		LobbySession.loginUserPass = userPass;
 		LoginAuthClient.login(payloadUserName, userPass, server, remember, parsedLoginId, function(result):Void {
 			if (loginGate != gate) return;
 			if (result.success) {

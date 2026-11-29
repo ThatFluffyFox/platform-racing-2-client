@@ -24,6 +24,7 @@ class LevelEditorConnectingPopup extends Popup {
 	private var token:String;
 	private var remember:Bool;
 	private var reconnectStopped:Bool = false;
+	private var serverMessage:String = "";
 	#if (pr2_mobile_ui || pr2_ui_preview)
 	private var mobileView:Null<LobbyView>;
 	#end
@@ -73,15 +74,26 @@ class LevelEditorConnectingPopup extends Popup {
 					fail('Invalid login id from server: $loginId');
 					return;
 				}
-				var payloadUserName = token == "" ? userName : "";
-				LoginAuthClient.login(payloadUserName, "", server, remember, parsed, function(result):Void {
+				// Flash ConnectingPopup -> LoggingInPopup resends Main.userName and
+				// Main.userPass (e.g. "Guest" / "" for a guest) with the session token.
+				LoginAuthClient.login(LobbySession.loginUserName, LobbySession.loginUserPass, server, remember, parsed, function(result):Void {
 					if (reconnectStopped || gate == null) return;
 					if (result.success) gate.acceptHttp(result); else fail(result.message == "" ? "Login failed." : result.message);
 				}, fail, token);
 			case LoginSuccessful(group, socketUserName):
 				if (gate != null) gate.acceptSocket(group, socketUserName == "" ? userName : socketUserName);
-			case LoginFailed(message), ServerMessageReceived(message), ConnectionClosed(message):
+			case ServerMessageReceived(message):
+				// Flash shows a server message (such as the guest welcome) through the
+				// default message command and keeps logging in; it only explains a
+				// later disconnect.
+				if (message != "") {
+					serverMessage = message;
+					pr2.app.ScreenFactory.message(message);
+				}
+			case LoginFailed(message):
 				fail(message);
+			case ConnectionClosed(message):
+				fail(serverMessage == "" ? message : serverMessage);
 			case Message(_):
 		}
 	}

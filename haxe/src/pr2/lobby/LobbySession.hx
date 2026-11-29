@@ -26,6 +26,14 @@ class LobbySession {
 	public static var userId:Int = 0;
 	public static var hasEmail:Bool = false;
 	public static var token:String = "";
+	/**
+		Flash `Main.userName` / `Main.userPass`: the name and password the last login
+		request sent ("Guest" and "" for guests, "" for saved-account token logins).
+		The level editor's Exit reconnect resends them. Like Flash's clearUserData,
+		`clear()` leaves them alone.
+	**/
+	public static var loginUserName:String = "";
+	public static var loginUserPass:String = "";
 
 	/** Server the session is connected to (Flash `Main.server`). */
 	public static var server:Null<ServerInfo> = null;

@@ -134,6 +134,7 @@ class LobbyServicesTest {
 		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testCheckServersGuildSelectionRules", testCheckServersGuildSelectionRules);
 		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testLoginServerMessageDoesNotAbortHandshake", testLoginServerMessageDoesNotAbortHandshake);
 		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testLoggingInPayloadAndResetTokenFlow", testLoggingInPayloadAndResetTokenFlow);
+		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testEditorReconnectResendsGuestLogin", testEditorReconnectResendsGuestLogin);
 		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testLoginMessagesUseMessagePopup", testLoginMessagesUseMessagePopup);
 		pr2.DeterministicTestMode.runTest("LobbyServicesTest.testLoginPageAppliesPostLoginState", testLoginPageAppliesPostLoginState);
 		var levelEditorWarmup = new LevelEditor(null, false, false);
@@ -2167,6 +2168,36 @@ class LobbyServicesTest {
 		var open = Popup.getOpen();
 		assertNotNull(lastMessagePopup(), "informational login message opens the shared message popup");
 		open[open.length - 1].remove();
+	}
+
+	// Flash's editor Exit (ConnectingPopup -> LoggingInPopup) resends Main.userName /
+	// Main.userPass, so a guest logs back in as "Guest" with the session token.
+	private static function testEditorReconnectResendsGuestLogin():Void {
+		var previousLoginFactory = LoginAuthClient.loginFactory;
+		var captured:Array<{name:String, pass:String, token:Null<String>}> = [];
+		LoginAuthClient.loginFactory = function(userName:String, userPass:String, server:ServerInfo, remember:Bool, loginId:Int,
+				onResult:LoginAuthResult->Void, onError:Null<String->Void>, token:Null<String>):Void {
+			captured.push({name: userName, pass: userPass, token: token});
+		};
+		LobbySession.clear();
+		var page = new LoginFlow();
+		Reflect.callMethod(page, Reflect.field(page, "openLoggingInPopup"), ["1234", "Guest", "", false, serverInfo(0)]);
+		assertEquals("Guest", LobbySession.loginUserName, "guest login remembers the name it sent");
+		page.remove();
+		LobbySession.begin("Guest", 0, serverInfo(0));
+		LobbySession.updateAccountState(false, "guest-token", false);
+		var popup = new LevelEditorConnectingPopup();
+		@:privateAccess popup.handleProbeStatus(pr2.page.LoginSocketProbe.LoginProbeStatus.ServerMessageReceived("Welcome to PR2!"));
+		assertEquals(false, @:privateAccess popup.reconnectStopped, "a server message does not abort the reconnect");
+		@:privateAccess popup.handleProbeStatus(pr2.page.LoginSocketProbe.LoginProbeStatus.LoginId("55"));
+		var last = captured[captured.length - 1];
+		assertEquals("Guest", last.name, "editor reconnect resends the guest name");
+		assertEquals("", last.pass, "editor reconnect resends the guest password");
+		assertEquals("guest-token", last.token, "editor reconnect sends the session token");
+		popup.remove();
+		closeAllPopups();
+		LobbySession.clear();
+		LoginAuthClient.loginFactory = previousLoginFactory;
 	}
 
 	private static function testLoggingInPayloadAndResetTokenFlow():Void {

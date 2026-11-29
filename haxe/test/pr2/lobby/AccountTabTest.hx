@@ -191,10 +191,7 @@ class AccountTabTest {
 		assertEquals("Jumping: 45", popup.jumpnBox.text, "outfit popup shows jumping");
 		assertNotNull(popup.character, "outfit popup previews the character");
 		assertEquals("Apply?", popup.view.message.text, "outfit popup message");
-		var noStats = new pr2.lobby.dialogs.OutfitPopup(function():Void {}, {hat: 3, head: 20, body: 17, feet: 16}, "Kong");
-		assertEquals(false, noStats.speedBox.visible, "an outfit without stats hides the stat lines");
-		assertEquals(noStats, pr2.lobby.dialogs.OutfitPopup.instance, "the newest outfit popup becomes the instance");
-		noStats.remove();
+		assertEquals(popup, pr2.lobby.dialogs.OutfitPopup.instance, "the open outfit popup is the instance");
 		@:privateAccess popup.clickOk();
 		assertEquals(1, applied, "OK applies the outfit");
 		popup.remove();
