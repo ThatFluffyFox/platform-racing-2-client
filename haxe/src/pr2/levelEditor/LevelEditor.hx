@@ -440,10 +440,14 @@ class LevelEditor extends Page {
 	/** One `GamePage.glideToScale` frame. */
 	private function stepZoomGlide():Void {
 		if (!zoomGliding) return;
+		// GamePage.glideToScale drops the stage to LOW quality for the glide
+		// (no smoothing), and LevelEditor.finishGlide restores HIGH.
+		if (stage != null) stage.quality = StageQuality.LOW;
 		displayScale += (zoom - displayScale) * 0.3;
 		if (Math.abs(displayScale - zoom) <= 0.001) {
 			displayScale = zoom;
 			zoomGliding = false;
+			if (stage != null) stage.quality = StageQuality.HIGH;
 		}
 		applyDisplayScale();
 	}
@@ -452,6 +456,7 @@ class LevelEditor extends Page {
 	public function finishZoomGlide():Void {
 		displayScale = zoom;
 		zoomGliding = false;
+		if (stage != null) stage.quality = StageQuality.HIGH;
 		applyDisplayScale();
 	}
 
@@ -895,6 +900,11 @@ class LevelEditor extends Page {
 
 	override public function remove():Void {
 		clearBrowserHarness();
+		if (zoomGliding && stage != null) {
+			// Leaving mid-glide: don't leave the whole game at LOW quality.
+			stage.quality = StageQuality.HIGH;
+		}
+		zoomGliding = false;
 		if (LevelEditor.editor == this) {
 			LevelEditor.editor = null;
 		}
