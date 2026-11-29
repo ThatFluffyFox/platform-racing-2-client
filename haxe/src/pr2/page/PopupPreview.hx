@@ -75,6 +75,20 @@ class PopupPreview extends Sprite {
 			#if !pr2_mobile_ui
 			case "player-info": showPlayerInfo();
 			#end
+			case linkage if (StringTools.startsWith(linkage, "editor-graphic-")):
+				// One level-editor linkage graphic at the stage centre, for art comparisons.
+				var graphic = new pr2.levelEditor.EditorNativeGraphic(linkage.substr(15));
+				graphic.x = 275;
+				graphic.y = 200;
+				addChild(graphic);
+			case object if (StringTools.startsWith(object, "object-")):
+				// One level object by code, registered at the stage centre, for art comparisons.
+				var display = com.jiggmin.data.Objects.getFromCode(Std.parseInt(object.substr(7)));
+				if (display != null) {
+					display.x += 275;
+					display.y += 200;
+					addChild(display);
+				}
 			default: pr2.app.ScreenFactory.message("This is a representative popup message.");
 		}
 	}
