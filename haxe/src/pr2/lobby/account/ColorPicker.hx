@@ -71,6 +71,22 @@ class ColorPicker extends Sprite {
 			g.drawRect(mx(x0), my(y0), mx(x1) - mx(x0), my(y1) - my(y0));
 			g.endFill();
 		}
+		// One opaque base under the whole frame, the colour hole cut out (Flash's
+		// hole notched by the dropdown corner). Flash fills this skin as a few
+		// whole paths, so neighbouring bands share their edges; drawn as separate
+		// antialiased rectangles they left faint lines of the backdrop wherever two
+		// bands met on a fractional pixel, most visibly around the dropdown box.
+		// Over this base those seams blend into the frame colour instead.
+		g.beginFill(0xE5E6E7);
+		g.drawRect(mx(0), my(0), mx(22) - mx(0), my(22) - my(0));
+		g.moveTo(mx(3), my(3));
+		g.lineTo(mx(19), my(3));
+		g.lineTo(mx(19), my(16));
+		g.lineTo(mx(14), my(16));
+		g.lineTo(mx(14), my(19));
+		g.lineTo(mx(3), my(19));
+		g.lineTo(mx(3), my(3));
+		g.endFill();
 		// Light bevel ring and the dropdown corner.
 		rect(0xE5E6E7, 1, 1, 21, 2);
 		rect(0xE5E6E7, 1, 2, 2, 21);
