@@ -84,6 +84,28 @@ class RemoteCharacter extends Character {
 		that value here so players remain in the same world position when the viewer
 		and sender have committed different rotate-block orientations.
 	**/
+	/**
+		Flash `Course.rotate` calls `Character.rotate(direction)` on every player when
+		the course finishes a 90-degree turn: the display position turns with the map.
+		A remote's position is otherwise only recomputed when it sends an update, so a
+		racer standing still stayed at its pre-rotation spot (off screen) until it
+		moved. Like Flash, its own `rotation` waits for the next update.
+	**/
+	public function rotateForCourse(direction:String):Void {
+		var nextX:Float;
+		var nextY:Float;
+		if (direction == "right") {
+			nextX = -y;
+			nextY = x;
+		} else {
+			nextX = y;
+			nextY = -x;
+		}
+		x = nextX;
+		y = nextY;
+		requestPresentationSnap();
+	}
+
 	public function bindMapRotation(source:Void->Float):Void {
 		mapRotationSource = source;
 		mapRotation = source();

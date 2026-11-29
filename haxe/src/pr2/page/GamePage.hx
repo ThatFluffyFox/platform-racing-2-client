@@ -142,6 +142,9 @@ class GamePage extends Page implements GameCommandDelegate {
 			course.onFinish = onLocalFinish;
 			course.onOutOfTime = onCourseOutOfTime;
 			course.onCountdownFinished = closePrizePopup;
+			// Flash hashes finish_drawing with Game's own courseID/version.
+			course.raceCourseId = levelId;
+			course.raceVersion = version;
 			// Flash Game.loadHandler -> initSpectate: the picker shows once the level
 			// is set up, until the race begins.
 			course.toggleSpectatePossible(true);

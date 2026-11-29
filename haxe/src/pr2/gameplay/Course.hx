@@ -106,6 +106,12 @@ class Course extends Sprite {
 	public var canSpectate(default, null):Bool = false;
 	/** Flash `Course.playerDone`: the local player finished or forfeited. */
 	public var localDone(default, null):Bool = false;
+	/**
+		Flash `Game(id, v)`: the course id and version from the server's race setup,
+		used in the finish_drawing level hash. Null falls back to the level file.
+	**/
+	public var raceCourseId:Null<Int> = null;
+	public var raceVersion:Null<Int> = null;
 	private var blockController:BlockController;
 	private var player:LocalCharacter;
 	private var camera:CameraFollow;
@@ -169,6 +175,8 @@ class Course extends Sprite {
 	private var displayedLives:Null<Int>;
 	private var finishDrawingEmitted:Bool = false;
 	private var displayedCourseRotation:Int = 0;
+	/** Course rotation the remote racers' display positions were last turned to. */
+	private var remotesCourseRotation:Int = 0;
 	private final displayedMoveBlockPositions:Map<LevelBlock, {worldX:Int, worldY:Int, originalWorldX:Int, originalWorldY:Int}> = new Map();
 	private var displayedMoveBlockArrows:Map<String, Bool> = new Map();
 	// Tile keys ("x,y") whose block visual was non-default last frame, so they can
@@ -1660,6 +1668,19 @@ class Course extends Sprite {
 		levelRenderer.setCourseRotation(state.courseRotation, localCharacter.courseTweenRotation);
 		if (miniMap != null) {
 			miniMap.rotate(state.courseRotation);
+		}
+		if (state.courseRotation != remotesCourseRotation) {
+			var turn = RotationMath.normalizeDisplayRotation(state.courseRotation - remotesCourseRotation);
+			remotesCourseRotation = state.courseRotation;
+			if (turn == 90 || turn == -90) {
+				var direction = turn == 90 ? "right" : "left";
+				if (playerArray != null) {
+					for (other in playerArray) {
+						var remote = Std.downcast(other, RemoteCharacter);
+						if (remote != null) remote.rotateForCourse(direction);
+					}
+				}
+			}
 		}
 		// Use the controller's authoritative position, not player.x/player.y: the
 		// PlayerDisplayPlacement.place() call below overwrites player.x/player.y

@@ -190,7 +190,10 @@ class CourseBlockVisualController {
 		var cowboyChance = Std.parseInt(owner.config.cowboyChance);
 		var badHats = owner.config.badHats == null ? [] : owner.config.badHats;
 		pr2.net.LobbySocket.write('finish_drawing`'
-			+ Md5.encode(owner.data.saveString + Std.int(owner.config.levelId) + owner.data.version + pr2.net.ServerConfig.LEVEL_HASH_SALT) + '`'
+			+ Md5.encode(owner.data.saveString
+				+ (owner.raceCourseId != null ? owner.raceCourseId : Std.int(owner.config.levelId))
+				+ (owner.raceVersion != null ? owner.raceVersion : owner.data.version)
+				+ pr2.net.ServerConfig.LEVEL_HASH_SALT) + '`'
 			+ owner.config.gameMode + '`' + finishBlockPositions() + '`' + owner.level.finishBlocks().length + '`'
 			+ (cowboyChance == null ? 5 : cowboyChance) + '`' + badHats.join(","));
 	}
