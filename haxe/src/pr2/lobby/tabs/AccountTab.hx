@@ -23,8 +23,8 @@ import pr2.lobby.account.LoadoutsPopup;
 import pr2.lobby.account.PlayerDisplay;
 import pr2.lobby.account.Presets;
 import pr2.lobby.account.StatsSelect;
-import pr2.lobby.dialogs.ConfirmPopup;
 import pr2.lobby.dialogs.HoverPopup;
+import pr2.lobby.dialogs.OutfitPopup;
 import pr2.lobby.dialogs.Popup;
 import pr2.lobby.level.CourseMenu;
 import pr2.net.CommandHandler;
@@ -253,9 +253,12 @@ class AccountTab extends Page {
 		var slot = keyToSlot(e.keyCode);
 		if (slot > 0) {
 			var preset = Presets.getPreset(slot);
-			new ConfirmPopup(function():Void {
-				Presets.apply(preset, character, stats, playerDisplay);
-			}, "Are you sure you want to apply this loadout? This will clear your current stats and character style.");
+			// Flash AccountInfo.keyDownHandler previews the loadout in an OutfitPopup.
+			new OutfitPopup(function():Void {
+				if (character != null && stats != null && playerDisplay != null) {
+					Presets.apply(preset, character, stats, playerDisplay);
+				}
+			}, preset.getOutfitFormat(), "Are you sure you want to apply this loadout? This will clear your current stats and character style.");
 		}
 	}
 

@@ -39,6 +39,7 @@ class AccountTabTest {
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testStatSlidersDoNotRunUnderRightArrow", testStatSlidersDoNotRunUnderRightArrow);
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testStatSliderTypingKeepsCaret", testStatSliderTypingKeepsCaret);
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testHotkeys", testHotkeys);
+		pr2.DeterministicTestMode.runTest("AccountTabTest.testOutfitPopup", testOutfitPopup);
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testHoverDelayPopupCleanup", testHoverDelayPopupCleanup);
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testRandomizeStyleButtonUsesDelayedHover", testRandomizeStyleButtonUsesDelayedHover);
 		pr2.DeterministicTestMode.runTest("AccountTabTest.testLoggedOutLoadoutUsesMessagePopup", testLoggedOutLoadoutUsesMessagePopup);
@@ -175,6 +176,28 @@ class AccountTabTest {
 		assertEquals(10, AccountTab.keyToSlot(48), "number zero");
 		assertEquals(5, AccountTab.keyToSlot(101), "numpad five");
 		assertEquals(-1, AccountTab.keyToSlot(65), "non-number");
+	}
+
+	// Flash AccountInfo previews a loadout hotkey in dialogs.OutfitPopup.
+	private static function testOutfitPopup():Void {
+		var preset = new pr2.lobby.account.Preset();
+		preset.speed = 60;
+		preset.acceleration = 45;
+		preset.jumping = 45;
+		var applied = 0;
+		var popup = new pr2.lobby.dialogs.OutfitPopup(function():Void applied++, preset.getOutfitFormat(), "Apply?");
+		assertEquals("Speed: 60", popup.speedBox.text, "outfit popup shows speed");
+		assertEquals("Acceleration: 45", popup.accelBox.text, "outfit popup shows acceleration");
+		assertEquals("Jumping: 45", popup.jumpnBox.text, "outfit popup shows jumping");
+		assertNotNull(popup.character, "outfit popup previews the character");
+		assertEquals("Apply?", popup.view.message.text, "outfit popup message");
+		var noStats = new pr2.lobby.dialogs.OutfitPopup(function():Void {}, {hat: 3, head: 20, body: 17, feet: 16}, "Kong");
+		assertEquals(false, noStats.speedBox.visible, "an outfit without stats hides the stat lines");
+		assertEquals(noStats, pr2.lobby.dialogs.OutfitPopup.instance, "the newest outfit popup becomes the instance");
+		noStats.remove();
+		@:privateAccess popup.clickOk();
+		assertEquals(1, applied, "OK applies the outfit");
+		popup.remove();
 	}
 
 	private static function testLoggedOutLoadoutUsesMessagePopup():Void {

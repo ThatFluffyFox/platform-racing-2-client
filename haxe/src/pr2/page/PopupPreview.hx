@@ -40,6 +40,13 @@ class PopupPreview extends Sprite {
 		switch (variant) {
 			case "html-message": pr2.app.ScreenFactory.message("Welcome to Platform Racing 2!<br><br><b>Your session is ready.</b><br>Have fun racing!");
 			case "confirm": pr2.app.ScreenFactory.confirm("Are you sure you want to continue?",function(){});
+			case "outfit":
+				var preset = new pr2.lobby.account.Preset();
+				preset.hat = 3; preset.head = 20; preset.body = 17; preset.feet = 16;
+				preset.hatColor = 0x990000; preset.headColor = 0x990000; preset.bodyColor = 0x990000; preset.feetColor = 0x990000;
+				preset.speed = 60; preset.acceleration = 45; preset.jumping = 45;
+				new pr2.lobby.dialogs.OutfitPopup(function() {}, preset.getOutfitFormat(),
+					"Are you sure you want to apply this loadout? This will clear your current stats and character style.");
 			case "nested":
 				pr2.app.ScreenFactory.confirm("This parent must remain dimmed behind its child.",function(){});
 				pr2.app.ScreenFactory.message("Nested popup focus and stacking check.");
