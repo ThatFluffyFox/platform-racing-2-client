@@ -60,6 +60,8 @@ class LobbyShellParityTest {
 
 		assertEquals(41, footer.moreGamesButton.glow.totalFrames, "Kong glow keeps all 41 XFL frames");
 		assertEquals(true, footer.moreGamesButton.glow.looping, "Kong glow loops like its MovieClip timeline");
+		footer.moreGamesButton.glow.gotoAndStop(1);
+		assertNear(5, glowFilter(footer.moreGamesButton.glow.getChildAt(0).filters[0]).blurX, "Kong frame 1 uses the default XFL blur");
 		footer.moreGamesButton.glow.gotoAndStop(11);
 		var kongGlow = glowFilter(footer.moreGamesButton.glow.getChildAt(0).filters[0]);
 		assertNear(10, kongGlow.blurX, "Kong frame 11 blur x comes from XFL");

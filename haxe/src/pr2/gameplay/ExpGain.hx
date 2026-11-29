@@ -11,6 +11,7 @@ import openfl.text.TextFormatAlign;
 import pr2.display.Removable;
 import pr2.runtime.SvgAsset;
 import pr2.ui.FlashTextBox;
+import pr2.runtime.FontResolver;
 
 /**
 	Port of Flash `gameplay.ExpGain`: the experience-gain bar shown on the
@@ -101,7 +102,7 @@ private class ExpGainView extends Sprite {
 		textBox.name = "textBox";
 		FlashTextBox.applyXflBox(textBox, -92.75, 13.95, 185.45, 12.15);
 		textBox.selectable = false;
-		textBox.defaultTextFormat = new TextFormat("Verdana", 10, 0x666666, false, null, null, null, null,
+		textBox.defaultTextFormat = new TextFormat(FontResolver.resolve("Verdana"), 10, 0x666666, false, null, null, null, null,
 			TextFormatAlign.CENTER);
 		// ExpGainGraphic's authored text: shown until the bar starts counting,
 		// and kept when the server sends no experience for this race.
