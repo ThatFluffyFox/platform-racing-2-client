@@ -17,10 +17,14 @@ class TestCourseHatPicker extends Sprite {
 	private var art:Null<TestCourseHatPickerView>;
 	private var bindings:Array<Binding> = [];
 	public var pickedHat(default, null):Int = DEFAULT_HAT;
+	/** The colour last applied with the picked hat; Flash resetHat re-applies it. */
+	public var hatColor(default, null):Int = 0;
+	private var keptColor:Null<Int>;
 
-	public function new(localCharacter:LocalCharacter) {
+	public function new(localCharacter:LocalCharacter, ?keptColor:Int) {
 		super();
 		this.localCharacter = localCharacter;
+		this.keptColor = keptColor;
 		art = new TestCourseHatPickerView();
 		addChild(art);
 		bind("left", clickLeft);
@@ -76,7 +80,11 @@ class TestCourseHatPicker extends Sprite {
 
 	private function display():Void {
 		if (art != null) art.setHat(pickedHat);
-		var color = Math.round(Math.random() * 0xFFFFFF);
+		// Flash HatPicker.resetHat (test Restart) re-applies the picked hat with the
+		// colour it already had; picking a hat rolls a new random colour.
+		var color = keptColor != null ? keptColor : Math.round(Math.random() * 0xFFFFFF);
+		keptColor = null;
+		hatColor = color;
 		var color2 = 0;
 		if (localCharacter != null) {
 			localCharacter.setHats([pickedHat, color, color2]);

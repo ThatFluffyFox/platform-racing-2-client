@@ -86,7 +86,7 @@ class TestCoursePage extends Page {
 		super.remove();
 	}
 
-	private function mountCourse(?existingMusicSelection:MusicSelection):Void {
+	private function mountCourse(?existingMusicSelection:MusicSelection, restarting:Bool = false, ?keptHatColor:Int):Void {
 		var data = new ServerLevelData(variables, true);
 		var level = LevelDecoder.decode(data.data);
 		var config = LevelConfig.fromServerData(data);
@@ -101,8 +101,12 @@ class TestCoursePage extends Page {
 		mountStatsSelect();
 		course.onStatsSelectSyncRequest = statsSelectSetFromCharacter;
 		configureTestEggs(config);
-		mountHatPicker();
-		course.beginRace();
+		mountHatPicker(keptHatColor);
+		if (restarting) {
+			course.beginRaceWithoutCountdown();
+		} else {
+			course.beginRace();
+		}
 	}
 
 	private function configureTestEggs(config:LevelConfig):Void {
@@ -148,7 +152,7 @@ class TestCoursePage extends Page {
 		}
 	}
 
-	private function mountHatPicker():Void {
+	private function mountHatPicker(?keptHatColor:Int):Void {
 		if (course == null || course.localCharacter == null) {
 			return;
 		}
@@ -156,7 +160,7 @@ class TestCoursePage extends Page {
 			hatPicker.remove();
 			hatPicker = null;
 		}
-		hatPicker = new TestCourseHatPicker(course.localCharacter);
+		hatPicker = new TestCourseHatPicker(course.localCharacter, keptHatColor);
 		hatPicker.x = HOLDER_X + TEST_HAT_X;
 		hatPicker.y = HOLDER_Y + TEST_HAT_Y;
 		hatPicker.scaleX = hatPicker.scaleY = TEST_HAT_SCALE;
@@ -210,17 +214,22 @@ class TestCoursePage extends Page {
 			statsSelect.remove();
 			statsSelect = null;
 		}
+		var keptHatColor:Null<Int> = null;
 		if (hatPicker != null) {
+			keptHatColor = hatPicker.hatColor;
 			hatPicker.remove();
 			hatPicker = null;
 		}
 		if (course.levelRenderer != null) {
 			course.levelRenderer.removeEventListener(MouseEvent.CLICK, teleportToClickPos);
 		}
+		// Flash TestCourse.restart resets blocks, timer, player and hat in place and
+		// keeps racing (no countdown). The blocks are rebuilt here, which matches
+		// Flash's blockBackground clear/draw; egg mode gets its eggs back.
 		var existingMusicSelection = course.releaseMusicSelection();
 		course.remove();
 		course = null;
-		mountCourse(existingMusicSelection);
+		mountCourse(existingMusicSelection, true, keptHatColor);
 		stackOverlayControls();
 	}
 

@@ -611,6 +611,20 @@ class Course extends Sprite {
 		}
 	}
 
+	/**
+		Start racing at once, without the 3-2-1 countdown. The level editor's test
+		Restart uses this: Flash TestCourse.restart resets the course in place and the
+		race keeps running, so no new countdown appears.
+	**/
+	public function beginRaceWithoutCountdown():Void {
+		beginRace();
+		if (countdown != null) {
+			countdown.remove();
+			countdown = null;
+		}
+		onCountdownFinish();
+	}
+
 	public function setEggSeed(seed:Int):Void {
 		if (eggRound != null) {
 			eggRound.initRound(seed);
