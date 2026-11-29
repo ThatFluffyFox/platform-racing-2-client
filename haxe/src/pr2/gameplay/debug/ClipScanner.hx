@@ -859,7 +859,7 @@ class ClipScanner implements CornerScan {
 		Mine item: from `gap` px off the wall, jump (or not), and on the
 		placing frame face toward or away from the wall and place the mine. It
 		lands in the tile at the player's hand (always a little to the right,
-		as in Flash) and appears 33 frames later; touching it then blasts the
+		as in Flash) and appears 38 frames later; touching it then blasts the
 		player away from its centre (50, capped at 28 px a frame). Then stay,
 		walk at the wall, step away and come back, or keep jumping (up into a
 		mine placed overhead blasts the player down into the floor).
@@ -882,7 +882,7 @@ class ClipScanner implements CornerScan {
 			if (f == place) move = face;
 			else if (f > place) move = switch (approach) {
 				case 1: dir;
-				case 2: f <= place + 10 ? -dir : dir;
+				case 2: f <= appear - STEP_BACK_LEAD ? -dir : dir;
 				default: 0;
 			}
 			new LocalPlayerInput(move == -1, move == 1, jump, false, f == place);
@@ -971,7 +971,9 @@ class ClipScanner implements CornerScan {
 	static inline var TELEPORT:Int = 4;
 	static inline var JET_PACK:Int = 6;
 	/** Frames a placed mine takes to appear (LocalPlayerController.MINE_APPEAR_FRAMES). **/
-	static inline var MINE_APPEAR_FRAMES:Int = 33;
+	static inline var MINE_APPEAR_FRAMES:Int = 38;
+	/** "Step away and come back" turns back toward the wall this many frames before the mine appears. **/
+	static inline var STEP_BACK_LEAD:Int = 26;
 
 	static inline var LASER_GUN:Int = 1;
 

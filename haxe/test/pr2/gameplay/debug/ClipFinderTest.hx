@@ -1233,7 +1233,7 @@ class ClipFinderTest {
 
 	/**
 		Speed 50 can't run fast enough to clip the test corner, but the Mine
-		item can: placed standing 6 px off the wall, it appears in the player's
+		item can: placed standing 12 px off the wall, it appears in the player's
 		own tile; stepping away and back into it blasts the player into the
 		wall, and the feet go through to the ledge past it.
 	**/
@@ -1243,7 +1243,7 @@ class ClipFinderTest {
 		var corner = ClipScanner.findCorners(blocks, 1)[0];
 		var settings = scanSettings(50);
 		settings.passThroughOnly = true;
-		settings.mineGaps = [6];
+		settings.mineGaps = [12];
 		settings.mineLaunches = [[0, 1]];
 		var plain = new ClipScanner(blocks, scanSettings(50), corner);
 		while (!plain.done) plain.step(50);
