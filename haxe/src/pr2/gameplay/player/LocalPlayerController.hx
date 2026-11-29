@@ -1146,6 +1146,12 @@ class LocalPlayerController implements ItemRuntimeOwner {
 	}
 
 	private function refreshBlockRefs():BlockRefs {
+		// Flash LocalCharacter.refreshBlockRefs: `if (y < 0) y += 0.001`. Only a
+		// turned course puts the player at negative y; there the nudge rounds
+		// to a whole twip toward zero, moving the player 1/20 px every refresh.
+		if (y < 0) {
+			setPlayerY(y + 0.001);
+		}
 		return {
 			floorLeft: getBlockAtPixel(x - HALF_WIDTH, y, true),
 			floorCenter: getBlockAtPixel(x, y, true),
@@ -2259,7 +2265,10 @@ class LocalPlayerController implements ItemRuntimeOwner {
 	private static function flashCoordinate(value:Float):Float {
 		// Flash stores DisplayObject coordinates in twips, so LocalCharacter.x/y
 		// lose sub-1/20px precision even though velocity fields keep full precision.
-		return Math.floor(value * FLASH_TWIPS_PER_PIXEL) / FLASH_TWIPS_PER_PIXEL;
+		// Like an AS3 int conversion, the twip count truncates toward zero, so
+		// negative coordinates (a turned course) round up, not down.
+		var twips = value * FLASH_TWIPS_PER_PIXEL;
+		return (twips < 0 ? Math.ceil(twips) : Math.floor(twips)) / FLASH_TWIPS_PER_PIXEL;
 	}
 
 	private static function clamp(value:Float, min:Float, max:Float):Float {

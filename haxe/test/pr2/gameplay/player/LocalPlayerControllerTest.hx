@@ -131,6 +131,7 @@ class LocalPlayerControllerTest {
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testMineHitWhileFrozenSolidKeepsFrozenMode", testMineHitWhileFrozenSolidKeepsFrozenMode);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotateRightCompletesCourseRotation", testRotateRightCompletesCourseRotation);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotateLeftCompletesCourseRotation", testRotateLeftCompletesCourseRotation);
+		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTurnedCourseCornerClipsLikeFlash", testTurnedCourseCornerClipsLikeFlash);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotationTweenMatchesCourseFrames", testRotationTweenMatchesCourseFrames);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotationMapsSafePosition", testRotationMapsSafePosition);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotatedSafeSpotUsesDisplayedBlockPosition", testRotatedSafeSpotUsesDisplayedBlockPosition);
@@ -2400,6 +2401,44 @@ class LocalPlayerControllerTest {
 		assertClose(frozen.x + 0.7, state.y, "right rotation resumes gravity on its completion frame");
 	}
 
+	/**
+		Level 6520187 ("Rotate Bug test for port"): with 100/100/100 stats and
+		Speed Burst, run from the left wall and hold right + up past the safety
+		nets. The player clips the wall's corner, hits the rotate-left block, and
+		still holding right + up clips into the closed box below and finishes.
+		On the turned course the player's y is negative, where Flash's twips
+		round toward zero and `refreshBlockRefs` nudges y by 0.001; together
+		they let the player through the box's wall, as in Flash.
+	**/
+	private static function testTurnedCourseCornerClipsLikeFlash():Void {
+		// The level exactly as the server sends it, read the way GamePage does.
+		var level = pr2.level.LevelDecoder.decode(pr2.net.LevelDataClient.parse(ROTATE_BUG_LEVEL, 6520187, 0).data);
+		var player = new LocalPlayerController(level);
+		player.setStartingStats(100, 100, 100);
+		player.grantItemForDebug(pr2.gameplay.Items.SPEED_BURST);
+		var holdingUp = false;
+		var turnedAt = -1;
+		for (frame in 0...160) {
+			var input:LocalPlayerInput;
+			if (frame < 30) {
+				input = new LocalPlayerInput(true, false);
+			} else if (frame == 30) {
+				input = new LocalPlayerInput(false, true, false, false, true);
+			} else {
+				// Above the first safety net (tile 451): hold right and up.
+				if (player.x >= 451 * 30) holdingUp = true;
+				input = new LocalPlayerInput(false, true, holdingUp, false, false, holdingUp);
+			}
+			player.step(input);
+			if (turnedAt < 0 && player.courseRotation == -90) turnedAt = frame;
+			if (player.finished) break;
+		}
+		assertAbove(turnedAt, 0, "the rotate-left block turns the course");
+		assertEquals(true, player.finished, "the player clips into the closed box and reaches its finish block");
+	}
+
+	private static final ROTATE_BUG_LEVEL:String = "level_id=6520187&version=1&user_id=2696622&credits=&cowboyChance=5&title=Rotate Bug test for port&time=1795977790&note=&min_level=0&song=&gravity=1.0&max_time=120&has_pass=0&live=1&items=1`2`3`4`5`6`7`8`9&gameMode=race&badHats=&data=m4`bbbbdd`444;335;11,1;0;12,1;0;13,1;0;14,-3;1;1,1;0,1;0,1;0,-4;-1,0;1,0;-4,1;0;25;7,-1;2;1,0;-1,5;3,1;0,1;0,1;0;24,1;0,1;0;6,1;0,1;0,1;0;1,1;0,1;0,1;0,1;0,-17;-5,10;2,1;0,1;0,4;-2,1;0,0;1,-1;0,-16;-2,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;6,0;-1,0;-1,0;-1,0;-1,0;-1,0;-1,10;-10;22,-11;20;1,1;1,-1;0;16,-3;1;1,1;0,1;0,1;0,1;0,-4;-2,1;0,1;0,-2;1,-12;-9;31;100-100-100```````````0a624a867ee86239adc27aa432e45897";
+
 	private static function testRotateLeftCompletesCourseRotation():Void {
 		var level = rotateBlockLevel(BlockType.RotateLeft);
 		var player = bumpRotateBlockInLevel(level);
@@ -2414,7 +2453,9 @@ class LocalPlayerControllerTest {
 		assertEquals("land", state.mode, "left rotation returns player to land mode");
 		assertEquals(-90, state.courseRotation, "left rotation decreases course rotation");
 		assertClose(frozen.y, state.x, "left rotation maps x from frozen y");
-		assertClose(-frozen.x + 0.7, state.y, "left rotation resumes gravity on its completion frame");
+		// At negative y, Flash's refreshBlockRefs `y += 0.001` rounds to a whole
+		// twip toward zero: the player sits 1/20 px higher than gravity alone.
+		assertClose(-frozen.x + 0.7 + 0.05, state.y, "left rotation resumes gravity on its completion frame");
 	}
 
 	private static function testRotationTweenMatchesCourseFrames():Void {
