@@ -15,6 +15,7 @@ class GpuVectorMeshTest {
 		pr2.DeterministicTestMode.runTest("GpuVectorMeshTest.testCurvesAndGradients", testCurvesAndGradients);
 		pr2.DeterministicTestMode.runTest("GpuVectorMeshTest.testStrokesStayOnCpu", testStrokesStayOnCpu);
 		pr2.DeterministicTestMode.runTest("GpuVectorMeshTest.testNoTJunctions", testNoTJunctions);
+		pr2.DeterministicTestMode.runTest("GpuVectorMeshTest.testGpuPartKeepsTheWholeArt", testGpuPartKeepsTheWholeArt);
 		trace('GpuVectorMeshTest passed $assertions assertions');
 	}
 
@@ -103,6 +104,20 @@ class GpuVectorMeshTest {
 			i += 2;
 		}
 		assertEquals(true, rowFive.indexOf(4) >= 0, "the lower band's corner splits the upper band's bottom side");
+	}
+
+	private static function testGpuPartKeepsTheWholeArt():Void {
+		// The Jigg hat's secondary channel holds its J and outline; the old
+		// triangulated mesh dropped most of the J.
+		var path = "assets/svg/character/hat/013_jigg/secondary.svg";
+		var vector = SvgAsset.create(path);
+		var gpu = SvgAsset.createMesh(path);
+		var a = vector.getBounds(vector);
+		var b = gpu.getBounds(gpu);
+		assertClose(a.x, b.x, "GPU part starts where the art does (x)", 0.3);
+		assertClose(a.y, b.y, "GPU part starts where the art does (y)", 0.3);
+		assertClose(a.width, b.width, "GPU part covers the art's width (plus its 1 px border and rounding)", 0.75);
+		assertClose(a.height, b.height, "GPU part covers the art's height (plus its 1 px border and rounding)", 0.75);
 	}
 
 	private static function area(mesh:GpuVectorMesh.Mesh):Float {

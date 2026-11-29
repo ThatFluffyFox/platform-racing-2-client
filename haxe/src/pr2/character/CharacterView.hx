@@ -442,7 +442,8 @@ class CharacterView extends Sprite {
 			return;
 		}
 		while (overlay.numChildren > 0) overlay.removeChildAt(0);
-		var frame = SvgAsset.create(animation.frames[hatAnimationFrames[index] - 1]);
+		var framePath = animation.frames[hatAnimationFrames[index] - 1];
+		var frame = gpuVectorParts ? SvgAsset.createMesh(framePath) : SvgAsset.create(framePath);
 		frame.name = "vectorFrame";
 		overlay.addChild(frame);
 	}
@@ -721,7 +722,8 @@ class CharacterView extends Sprite {
 		Draw part and hat art as GPU triangle meshes (`GpuVectorMesh`) instead of
 		CPU-rasterized vectors. For characters that draw vectors (the lobby previews):
 		their idle animation rotates every part each frame, which made OpenFL repaint
-		and re-upload every part every frame; meshes are transformed on the GPU.
+		and re-upload every part every frame. GPU parts are each drawn once into a
+		bitmap (SvgAsset.createMesh) and transformed on the GPU.
 	**/
 	public function setGpuVectorParts(enabled:Bool):Void {
 		if (gpuVectorParts == enabled) return;
@@ -732,6 +734,9 @@ class CharacterView extends Sprite {
 		}
 		for (index in 0...hatSlots.length) createHatArtwork(index);
 		applyHatAttachments();
+		// The rebuilt parts start untransformed: put them back in the current pose,
+		// or a character that is not animating shows its head and hat out of place.
+		applyFrame();
 	}
 
 	private function partShape(asset:String):Shape {

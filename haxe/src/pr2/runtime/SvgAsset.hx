@@ -607,12 +607,39 @@ private class SvgDocument {
 	private var meshRendered:Null<Shape>;
 	private var meshTried:Bool = false;
 
+	/**
+		Raster pixels per art unit for GPU parts: crisp for a character preview
+		shown up to about 2x on a 2x display.
+	**/
+	public static inline var GPU_RASTER_SCALE:Float = 4;
+
+	/**
+		The art drawn once into a bitmap at GPU_RASTER_SCALE and shown as one
+		bitmap-filled quad (`beginBitmapFill` without a matrix + `drawTriangles`),
+		which OpenFL draws on the GPU at any transform without re-rasterizing.
+		This replaced a triangulated vector mesh (`GpuVectorMesh`), which dropped
+		some shapes (the Jigg hat's J) and left hairline seams between its bands.
+	**/
 	private function meshGraphics():Null<Graphics> {
 		if (!meshTried) {
 			meshTried = true;
 			if (!hasHairlines) {
-				var shape = new Shape();
-				if (GpuVectorMesh.convert(rendered.graphics, shape.graphics, geometryKey)) meshRendered = shape;
+				var bounds = rendered.getBounds(rendered);
+				if (bounds.width > 0 && bounds.height > 0) {
+					var scale = GPU_RASTER_SCALE;
+					var data = new openfl.display.BitmapData(Std.int(Math.ceil(bounds.width * scale)) + 2,
+						Std.int(Math.ceil(bounds.height * scale)) + 2, true, 0);
+					data.draw(rendered, new openfl.geom.Matrix(scale, 0, 0, scale, -bounds.x * scale + 1, -bounds.y * scale + 1), null, null, null,
+						true);
+					var x0 = bounds.x - 1 / scale, y0 = bounds.y - 1 / scale;
+					var x1 = x0 + data.width / scale, y1 = y0 + data.height / scale;
+					var shape = new Shape();
+					shape.graphics.beginBitmapFill(data, null, false, true);
+					shape.graphics.drawTriangles(openfl.Vector.ofArray([x0, y0, x1, y0, x1, y1, x0, y1]),
+						openfl.Vector.ofArray([0, 1, 2, 0, 2, 3]), openfl.Vector.ofArray([0.0, 0, 1, 0, 1, 1, 0, 1]));
+					shape.graphics.endFill();
+					meshRendered = shape;
+				}
 			}
 		}
 		return meshRendered == null ? null : meshRendered.graphics;
