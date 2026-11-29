@@ -60,23 +60,77 @@ class LobbySocket {
 		socket = new WebSocket(server.websocketUrl(secure));
 		socket.onopen = function(_):Void {
 			connected = true;
+			openedAtMs = lastSendMs = lastCommandMs = lastReceiveMs = nowMs();
 			startPingInterval();
 			if (onOpen != null) {
 				onOpen();
 			}
 		};
 		socket.onmessage = function(event):Void {
+			lastReceiveMs = nowMs();
 			for (frame in splitFrames(Std.string(event.data))) {
 				CommandHandler.commandHandler.handleServerFrame(frame);
 			}
 		};
+		openedAtMs = -1;
 		socket.onerror = function(_):Void {
-			handleConnectionError();
+			// An error on an open connection is always followed by `close`, which
+			// says why; only a socket that never opened couldn't connect.
+			if (openedAtMs < 0) handleConnectionError();
 		};
-		socket.onclose = function(_):Void {
+		socket.onclose = function(event:js.html.CloseEvent):Void {
+			if (openedAtMs < 0) {
+				handleConnectionError();
+				return;
+			}
+			lastCloseText = describeClose(event.code);
 			handleConnectionClose();
 		};
 		#end
+	}
+
+	/** When the connection opened (-1 = not open yet), and when anything / a non-ping command was last sent. **/
+	private static var openedAtMs:Float = -1;
+	private static var lastSendMs:Float = 0;
+	private static var lastCommandMs:Float = 0;
+	private static var lastPingMs:Float = -1e12;
+	/** When the server last sent anything (it answers every ping), and the name of the last command sent. **/
+	private static var lastReceiveMs:Float = 0;
+	private static var lastSentName:String = "";
+	/** Why the last connection closed, for the "Disconnected." message. **/
+	private static var lastCloseText:String = "";
+
+	/** Milliseconds since the last command other than a ping was sent (the server drops players after 30 minutes without one). **/
+	public static function msSinceLastCommand():Float {
+		return nowMs() - lastCommandMs;
+	}
+
+	/**
+		The server (PR2Client.onTimer) drops a connection after 60 s without any
+		command, or 30 minutes with only pings, and closes it at once on a bad
+		command hash or an out-of-order command number.
+	**/
+	private static function describeClose(code:Int):String {
+		var t = nowMs();
+		// Woken from a pause, the close can be handled before the next check runs.
+		if (lastTickMs > 0 && t - lastTickMs > longestPauseMs) {
+			longestPauseMs = t - lastTickMs;
+			longestPauseEndMs = t;
+		}
+		var open = Math.round((t - openedAtMs) / 60000);
+		var sent = Math.round((t - lastSendMs) / 1000);
+		var command = Math.round((t - lastCommandMs) / 60000);
+		var heard = Math.round((t - lastReceiveMs) / 1000);
+		// The server answers every ping (sent every 10 s), so a long silence means the
+		// line went dead before the close: the network or the server, not a command.
+		// A page the browser froze sends nothing, so the server drops it after 60 s;
+		// the close is only seen (and queued sends go out) once the tab wakes up.
+		var paused = longestPauseMs >= 55000 && t - longestPauseEndMs < 10000;
+		var cause = paused ? " The browser paused this page for over a minute, so the server dropped it."
+			: sent >= 55 ? " Nothing was sent for a minute (the tab may have been asleep)."
+			: (command >= 29 ? " Only pings were sent for 30 minutes, so the server counted you as away."
+				: (heard >= 25 ? ' The server stopped answering ${heard}s before the drop (network or server).' : ""));
+		return '(code $code after $open min connected; last sent ${sent}s ago ($lastSentName), last heard from the server ${heard}s ago, last game command $command min ago.$cause${pauseText(t)})';
 	}
 
 	public static function write(command:String):Void {
@@ -89,6 +143,10 @@ class LobbySocket {
 		Browser.document.body.setAttribute("data-pr2-last-command", command);
 		if (socket != null && socket.readyState == WebSocket.OPEN && protocol != null) {
 			socket.send(protocol.commandFrame(command));
+			lastSendMs = nowMs();
+			var tick = command.indexOf("`");
+			lastSentName = tick < 0 ? command : command.substr(0, tick);
+			if (!StringTools.startsWith(command, "ping`")) lastCommandMs = lastSendMs;
 		}
 		#end
 	}
@@ -201,15 +259,74 @@ class LobbySocket {
 		stopPingInterval();
 		pingIntervalActive = true;
 		#if js
-		pingTimer = new Timer(10000);
-		pingTimer.run = sendPing;
+		// The worker-driven ticker keeps pinging in a background tab, where page
+		// timers are throttled to once a minute and the server (60 s of silence)
+		// would drop the player. Without workers, a normal timer.
+		// Both the worker and a page timer ask; whichever comes first pings, so a
+		// stalled one (a throttled timer, a worker the browser paused) can't
+		// leave the connection silent.
+		lastPingMs = nowMs();
+		lastTickMs = 0;
+		longestPauseMs = 0;
+		frozenTimes = 0;
+		watchFreezes();
+		stopBackgroundPing = pr2.runtime.BackgroundTicker.every(2000, pingIfDue);
+		pingTimer = new Timer(2000);
+		pingTimer.run = pingIfDue;
 		#end
+	}
+
+	private static function pingIfDue():Void {
+		// Asked every 2 s: a longer gap means no code ran (the browser froze or paused the tab).
+		var now = nowMs();
+		if (lastTickMs > 0 && now - lastTickMs > longestPauseMs) {
+			longestPauseMs = now - lastTickMs;
+			longestPauseEndMs = now;
+		}
+		lastTickMs = now;
+		if (nowMs() - lastPingMs < 10000) return;
+		lastPingMs = nowMs();
+		sendPing();
+	}
+
+	private static var stopBackgroundPing:Null<Void->Void> = null;
+	/** Pauses in the page while connected: the longest gap between the 2 s checks, when it ended, and how often the browser froze the tab. **/
+	private static var lastTickMs:Float = 0;
+	private static var longestPauseMs:Float = 0;
+	private static var longestPauseEndMs:Float = 0;
+	private static var frozenTimes:Int = 0;
+	private static var freezeWatched:Bool = false;
+
+	/** Chrome fires `freeze` before it stops a background tab (other browsers show it as a pause). **/
+	private static function watchFreezes():Void {
+		#if js
+		if (freezeWatched) return;
+		freezeWatched = true;
+		Browser.document.addEventListener("freeze", function(_) frozenTimes++);
+		#end
+	}
+
+	/** What the page was doing before a drop: hidden, frozen, or paused for a while. **/
+	private static function pauseText(now:Float):String {
+		var parts:Array<String> = [];
+		#if js
+		if (Browser.document.hidden) parts.push("the tab is hidden");
+		#end
+		if (frozenTimes > 0) parts.push('the browser froze the tab ${frozenTimes}x');
+		if (longestPauseMs >= 5000) {
+			parts.push('the page stopped for ${Math.round(longestPauseMs / 1000)}s, ${Math.round((now - longestPauseEndMs) / 1000)}s before the drop');
+		}
+		return parts.length == 0 ? "" : " " + parts.join("; ") + ".";
 	}
 
 	private static function stopPingInterval():Void {
 		#if js
 		if (pingTimer != null) {
 			pingTimer.stop();
+		}
+		if (stopBackgroundPing != null) {
+			stopBackgroundPing();
+			stopBackgroundPing = null;
 		}
 		#end
 		pingTimer = null;
@@ -220,14 +337,19 @@ class LobbySocket {
 		stopPingInterval();
 		connected = false;
 		clearRuntimeState();
+		var why = lastCloseText;
+		lastCloseText = "";
+		// Flash shows a bare "Disconnected."; the reason only goes to the console.
+		if (why != "") trace('Disconnected from the server $why');
+		var text = "Disconnected.";
 		if (onConnectionClose != null) {
 			onConnectionClose();
 		} else {
 			var rootHolder = PageHolder.getRootHolder();
 			if (rootHolder == null) {
-				pr2.app.ScreenFactory.message("Disconnected.");
+				pr2.app.ScreenFactory.message(text);
 			} else if (rootHolder.getCurrentPage() == null || !rootHolder.getCurrentPage().isLoginScreen) {
-				pr2.app.ScreenFactory.message("Disconnected.");
+				pr2.app.ScreenFactory.message(text);
 				rootHolder.changePage(pr2.app.ScreenFactory.login());
 			}
 		}

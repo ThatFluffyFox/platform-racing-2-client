@@ -81,6 +81,8 @@ class Main extends Sprite {
 		// Re-render at the new density after browser zoom or a move to another monitor.
 		pr2.runtime.Html5PixelRatioSync.install(stage);
 		pr2.runtime.Html5TextKerning.install();
+		// Keep the game (and the server ping) running in a hidden or background tab.
+		pr2.runtime.BackgroundTicker.install(stage);
 		#end
 		applyPresentationFrameRate();
 		pr2.app.AppStage.stage = stage;

@@ -246,6 +246,68 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		markMovementDiscontinuity();
 		roguelikeStartX = px;
 		roguelikeStartY = py;
+		resetMotionState();
+		lastSafeX = x;
+		lastSafeY = y;
+		snakeTrailBlocks.clear();
+		blockVisualEvents.resize(0);
+		blockController.resetPreRaceState();
+		pendingMinePlacements.resize(0);
+		pendingProjectileDamages.resize(0);
+	}
+
+	/**
+		Debug-only (Clip Finder "Replay on me", not in Flash): moves the player to
+		a clip's start in the same motion state the clip search simulates from,
+		without touching course blocks, items, safe spot or race progress.
+	**/
+	public function placeForClipReplay(px:Float, py:Float):Void {
+		setPlayerPos(px, py);
+		markMovementDiscontinuity();
+		resetMotionState();
+	}
+
+	/**
+		Debug-only (Clip Finder "Replay on me", not in Flash): turns the course
+		at once to the turn a clip was found in, before `placeForClipReplay`
+		puts the player at its start (whose position is in that turn's course
+		coordinates). Any rotation in progress is dropped; the safe spot turns
+		with the course, and other players are told as after a rotate block.
+	**/
+	public function setCourseRotationForClipReplay(rotation:Int):Void {
+		var turn = RotationMath.normalizeDisplayRotation(rotation);
+		rotationTweenActive = false;
+		rotateDirection = 0;
+		courseTweenRotation = 0;
+		characterRotation = 0;
+		if (mode == MODE_PHYSICS_PAUSE) setMode(MODE_LAND);
+		if (turn == courseRotation) return;
+		// The safe spot is in course coordinates too: move it with the turn.
+		var safeLevel = RotationMath.rotatePoint(lastSafeX, lastSafeY, courseRotation);
+		var safe = RotationMath.rotatePoint(safeLevel.x, safeLevel.y, -turn);
+		lastSafeX = safe.x;
+		lastSafeY = safe.y;
+		courseRotation = turn;
+		markMovementDiscontinuity();
+		if (onCourseRotationCommitted != null) {
+			onCourseRotationCommitted(courseRotation);
+		}
+	}
+
+	/**
+		Debug-only (Clip Finder): the clip search simulates a cropped copy of the
+		level, so it hands over the whole level's block extent to keep the
+		fall-off-the-map return (500 px past the extent) where the real game has it.
+	**/
+	public function setMapBoundsForClipSearch(minX:Float, minY:Float, maxX:Float, maxY:Float):Void {
+		mapMinX = minX;
+		mapMinY = minY;
+		mapMaxX = maxX;
+		mapMaxY = maxY;
+	}
+
+	/** Movement, input and transient-effect state cleared by both resets above. */
+	private function resetMotionState():Void {
 		vx = 0;
 		vy = 0;
 		grounded = false;
@@ -270,17 +332,10 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		waterTicks = 0;
 		standingTileX = tileIndex(x);
 		standingTileY = tileIndex(y);
-		lastSafeX = x;
-		lastSafeY = y;
 		rotationTweenActive = false;
 		rotateDirection = 0;
 		hurtFramesRemaining = 0;
 		frozenSolidFramesRemaining = 0;
-		snakeTrailBlocks.clear();
-		blockVisualEvents.resize(0);
-		blockController.resetPreRaceState();
-		pendingMinePlacements.resize(0);
-		pendingProjectileDamages.resize(0);
 	}
 
 	public function beginDetailedTraceFrame(frame:Int):Void {

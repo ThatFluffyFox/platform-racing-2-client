@@ -28,6 +28,7 @@ import pr2.effects.FollowFadeEffect;
 import pr2.gameplay.GameCommandShell.LocalCharacterInit;
 import pr2.gameplay.GameCommandShell.RemoteCharacterInit;
 import pr2.gameplay.SpecialEvent.PlaceArtifactRequest;
+import pr2.gameplay.debug.ClipFinderSession;
 import pr2.gameplay.player.BlockVisualEvent;
 import pr2.gameplay.player.BlockVisualEvent.BlockVisualEventKind;
 import pr2.gameplay.player.LocalPlayerState;
@@ -100,6 +101,13 @@ class Course extends Sprite {
 	public var backCharacterLayer(default, null):Sprite;
 	public var characterLayer(default, null):Sprite;
 	public var localCharacter(default, null):LocalCharacter;
+	/** Debug-only Clip Finder (F9+C+D); not part of the Flash client. */
+	private var clipFinder:Null<ClipFinderSession> = null;
+	/** The `/ihud` input viewer, while it is switched on. **/
+	private var inputViewer:Null<InputViewer> = null;
+	/** Held state and last press time of F9, C and D (in that order) for the combo. */
+	private var clipComboHeld:Array<Bool> = [false, false, false];
+	private var clipComboPressedAt:Array<Float> = [Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
 	public var remoteCharacters(default, null):Map<Int, RemoteCharacter> = new Map();
 	public var playerArray(default, null):Array<Character> = [];
 	public var playerSpectating(default, null):Null<Character>;
@@ -588,6 +596,17 @@ class Course extends Sprite {
 			pr2.app.ScreenFactory.levelInfo(Std.int(config.levelId));
 			return true;
 		}
+		// Debug Clip Finder: a keyboard-independent way to open/close it (not sent to chat).
+		var command = ChatText.trimWhitespace(message).toLowerCase();
+		if (command == "/clip" || command == "/clipfinder") {
+			toggleClipFinder();
+			return true;
+		}
+		if (command == "/ihud") {
+			InputViewer.toggle();
+			syncInputViewer();
+			return true;
+		}
 		return onChatLine != null && onChatLine(message);
 	}
 
@@ -969,6 +988,8 @@ class Course extends Sprite {
 		stage.addEventListener(KeyboardEvent.KEY_UP, onKeyUp);
 		stage.addEventListener(Event.DEACTIVATE, resetInput);
 		stage.addEventListener(FocusEvent.FOCUS_OUT, resetInput);
+		// `/ihud` stays on across races: a new race shows it again.
+		if (InputViewer.enabled && inputViewer == null) syncInputViewer();
 	}
 
 	private function onRemovedFromStage(event:Event):Void {
@@ -1039,6 +1060,17 @@ class Course extends Sprite {
 			playerInput.jumpHold = touchInput.jumpHold;
 			if (inputBlocked) playerInput.clear();
 			var beforeStep = player.stateSnapshot();
+			// Debug Clip Finder "Replay on me" drives the player instead of the keyboard and touch controls.
+			var replayed = clipFinder == null ? null : clipFinder.replayInput(beforeStep.grounded);
+			if (replayed != null) {
+				playerInput = replayed;
+				if (player.controlsReversed()) {
+					// The Artifact hat swaps left and right in LocalCharacter.step; swap first so the replay moves as simulated.
+					var swapped = playerInput.left;
+					playerInput.left = playerInput.right;
+					playerInput.right = swapped;
+				}
+			}
 			if ((snakeManager != null && snakeManager.localActive()) || (playerInput.item && beforeStep.itemId == Items.SNAKE)) {
 				if (!inputBlocked && snakeManager != null) {
 					if (touchInput.left) snakeManager.setLocalDirection(-1, 0);
@@ -1053,12 +1085,14 @@ class Course extends Sprite {
 				playerInput.down = false;
 			}
 			player.step(playerInput);
+			if (inputViewer != null) inputViewer.show(playerInput);
 			localPhysicsStepped = true;
 			player.maybeSquash(playerArray);
 			player.tickJellyfishSting(playerArray, Std.random(35) + 1);
 			physicsTraceFrame++;
 		} else {
 			player.controller.stopDetailedTrace();
+			if (inputViewer != null) inputViewer.show(input);
 		}
 		var state = player.stateSnapshot();
 		if (raceStarted && !localFinishHandled && state.lastItemEffect == "snake_start" && snakeManager != null) {
@@ -1096,6 +1130,9 @@ class Course extends Sprite {
 		}
 		syncStatsDisplay(state);
 		syncHearts(state);
+		if (clipFinder != null) {
+			clipFinder.tick();
+		}
 		if (onFrame != null) {
 			onFrame(state);
 		}
@@ -1827,8 +1864,17 @@ class Course extends Sprite {
 	}
 
 	private function setKey(keyCode:UInt, pressed:Bool):Void {
+		// Checked before the chat-focus guard so the combo also works while the
+		// chat box has focus (F9 never types anything).
+		var comboKey = trackClipFinderCombo(keyCode, pressed);
 		if (inputBlocked && pressed) return;
 		if (raceChat != null && raceChat.inputHasFocus()) {
+			return;
+		}
+		// D is the default alternate "right" key: while F9 is part of a combo
+		// in progress, C/D presses belong to it. Releases still go through so
+		// no key sticks.
+		if (pressed && comboKey && keyCode != Keyboard.F9 && clipComboRecent(Keyboard.F9)) {
 			return;
 		}
 		if (keyCode == Keyboard.SHIFT) {
@@ -1857,8 +1903,107 @@ class Course extends Sprite {
 		if (keyCode == Keyboard.SPACE || AlternateControls.matches("item", keyCode)) input.item = pressed;
 	}
 
+	/** Seconds within which F9, C and D must all be pressed (held keys always count). */
+	private static inline var CLIP_COMBO_WINDOW:Float = 1.0;
+	/** Clock for the combo window; tests replace it. */
+	@:noCompletion public static var clipComboClock:Void->Float = haxe.Timer.stamp;
+
+	/**
+		F9 + C + D opens the debug Clip Finder, or closes it. The keys can be
+		held together or pressed one after another within CLIP_COMBO_WINDOW, in
+		any order. Returns true when `keyCode` is one of the three keys.
+	*/
+	private function trackClipFinderCombo(keyCode:UInt, pressed:Bool):Bool {
+		var index = clipComboIndex(keyCode);
+		if (index < 0) return false;
+		if (!pressed) {
+			clipComboHeld[index] = false;
+			return true;
+		}
+		var repeat = clipComboHeld[index];
+		clipComboHeld[index] = true;
+		if (repeat) return true;
+		var now = clipComboClock();
+		clipComboPressedAt[index] = now;
+		for (i in 0...3) {
+			if (!clipComboHeld[i] && now - clipComboPressedAt[i] > CLIP_COMBO_WINDOW) return true;
+		}
+		// Fire once. Key repeats of held keys never count as presses, so holding
+		// the combo doesn't re-toggle; a fresh press (re-pressing any one of the
+		// three with the others still held or recent) toggles again.
+		for (i in 0...3) clipComboPressedAt[i] = Math.NEGATIVE_INFINITY;
+		toggleClipFinder();
+		return true;
+	}
+
+	private function clipComboRecent(keyCode:UInt):Bool {
+		var index = clipComboIndex(keyCode);
+		return index >= 0 && (clipComboHeld[index] || clipComboClock() - clipComboPressedAt[index] <= CLIP_COMBO_WINDOW);
+	}
+
+	private static function clipComboIndex(keyCode:UInt):Int {
+		return keyCode == Keyboard.F9 ? 0 : (keyCode == Keyboard.C ? 1 : (keyCode == Keyboard.D ? 2 : -1));
+	}
+
+	/** Adds or removes the input viewer to match `/ihud` (it stays on across races). **/
+	private function syncInputViewer():Void {
+		if (!InputViewer.enabled) {
+			if (inputViewer != null) {
+				if (inputViewer.parent != null) inputViewer.parent.removeChild(inputViewer);
+				inputViewer = null;
+			}
+			return;
+		}
+		if (inputViewer == null) {
+			inputViewer = new InputViewer();
+			// Its spot is given on the stage; place it there whatever this course's offset.
+			if (stage != null) {
+				var spot = globalToLocal(new Point(inputViewer.x, inputViewer.y));
+				inputViewer.x = spot.x;
+				inputViewer.y = spot.y;
+			}
+		}
+		addChild(inputViewer);
+	}
+
+	/** The `/ihud` input viewer in this race, or null while it is off (for tests). **/
+	public function inputViewerShown():Null<InputViewer> return inputViewer;
+
+	private function toggleClipFinder():Void {
+		if (clipFinder != null) {
+			clipFinder.close();
+			return;
+		}
+		if (player == null || characterLayer == null) {
+			return;
+		}
+		clipFinder = new ClipFinderSession(level, player, this, characterLayer);
+		clipFinder.onClosed = function():Void clipFinder = null;
+		clipFinder.onBeginReplay = beginClipReplay;
+		clipFinder.stageToWorld = function(stageX:Float, stageY:Float):Point {
+			var local = globalToLocal(new Point(stageX, stageY));
+			return levelRenderer.screenToWorld(local.x, local.y);
+		};
+	}
+
+	/** Moves the local player to a Clip Finder clip's start for "Replay on me". */
+	private function beginClipReplay(attempt:pr2.gameplay.debug.ClipSimulator.ClipAttempt):Bool {
+		if (player == null || !raceStarted || localFinishHandled) {
+			return false;
+		}
+		// A clip found on a turned course is in that turn's coordinates: turn the course to it first.
+		player.controller.setCourseRotationForClipReplay(attempt.courseRotation);
+		player.controller.placeForClipReplay(attempt.startX, attempt.startY);
+		player.x = attempt.startX;
+		player.y = attempt.startY;
+		markLocalPresentationDiscontinuity();
+		var target = cameraTargetWorld(attempt.startX, attempt.startY);
+		camera.snapTo(target.x, target.y);
+		return true;
+	}
 
 	private function resetInput(_:Event):Void {
+		clipComboHeld = [false, false, false];
 		input.clear();
 		touchInput.clear();
 		scrollLeft = false;
@@ -1884,6 +2029,9 @@ class Course extends Sprite {
 			stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyUp);
 			stage.removeEventListener(Event.DEACTIVATE, resetInput);
 			stage.removeEventListener(FocusEvent.FOCUS_OUT, resetInput);
+		}
+		if (clipFinder != null) {
+			clipFinder.close();
 		}
 		if (miniMap != null) {
 			miniMap.remove();

@@ -44,6 +44,8 @@ PRESENTATION_ONLY_CALLBACKS = {
         "keeps Flash's yellow stage focus rectangle on the keyboard-focused object",
     ("haxe/src/pr2/ui/ShadowBgShape.hx", "sync"):
         "keeps the ShadowBG drop shadow under its panel at the on-screen size",
+    ("haxe/src/pr2/runtime/BackgroundTicker.hx", "onBrowserFrame"):
+        "notes when the browser last delivered a frame, so hidden-tab frames start only when those stop",
     ("haxe/src/pr2/runtime/StandInSvgShape.hx", "enteredFrame"):
         "mirrors its covering colorMC2 channel's visibility before each render",
     ("haxe/src/pr2/runtime/SvgAsset.hx", "enteredFrame"):
