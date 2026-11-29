@@ -33,7 +33,11 @@ class LobbyActions {
 		if (!alive) return;
 		if (needsWarning() && !confirmed) { confirm(EDITOR_WARNING, function() editor(true)); return; }
 		var isMod = !LobbySession.isTempMod && !LobbySession.isTrialMod && LobbySession.group >= 2;
-		if (needsWarning()) endSession(true); else LobbySocket.close();
+		// Flash Lobby.clickLE only shows the logged-out notice and closes the socket;
+		// it keeps the user data (no logout.php, no clearUserData) so the editor's
+		// Exit can reconnect.
+		if (needsWarning()) notify(LOGOUT_MESSAGE);
+		LobbySocket.close();
 		navigate(createLevelEditorPage(isMod));
 	}
 	private function endSession(message:Bool):Void {

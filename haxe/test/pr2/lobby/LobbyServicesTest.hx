@@ -268,10 +268,9 @@ class LobbyServicesTest {
 		assertEquals(false, launchedAsMod, "confirmed temporary moderators enter editor without mod privileges");
 		assertEquals(true, Std.isOfType(holder.getCurrentPage(), TestPage), "confirmed temporary moderator editor route changes page");
 		assertEquals(1, LobbySocket.closeCount, "confirmed temporary moderator editor entry closes socket");
-		assertEquals(0, LobbySession.group, "confirmed temporary moderator editor entry logs out session");
-		assertEquals(1, logoutPosts.length, "confirmed non-remembered temporary moderator editor entry posts logout");
-		assertEquals(ServerConfig.logoutUrl(), logoutPosts[0].url, "temporary moderator editor logout endpoint");
-		assertEquals(0, mapSize(logoutPosts[0].fields), "temporary moderator editor logout posts empty fields");
+		// Flash Lobby.clickLE keeps the user data (no logout.php, no clearUserData) so the editor's Exit can reconnect.
+		assertEquals(3, LobbySession.group, "confirmed temporary moderator editor entry keeps the session data");
+		assertEquals(0, logoutPosts.length, "temporary moderator editor entry does not post logout");
 		assertNotNull(lastMessagePopup(), "confirmed temporary moderator editor entry shows logged-out message");
 		closeAllPopups();
 
@@ -302,7 +301,7 @@ class LobbyServicesTest {
 		clickPopup(confirm, "ok_bt");
 		assertEquals(1, LobbySocket.closeCount, "confirmed temporary moderator logout closes socket");
 		assertEquals(0, LobbySession.group, "confirmed temporary moderator logout clears session");
-		assertEquals(2, logoutPosts.length, "confirmed non-remembered temporary moderator logout posts logout");
+		assertEquals(1, logoutPosts.length, "confirmed non-remembered temporary moderator logout posts logout");
 		assertNotNull(lastMessagePopup(), "confirmed temporary moderator logout shows logged-out message");
 		assertEquals(1, loginRoutes, "confirmed temporary moderator logout routes to login");
 
@@ -314,9 +313,9 @@ class LobbyServicesTest {
 		page = new LobbyPage();
 		page.pageHolder = holder;
 		Reflect.callMethod(page, Reflect.field(page, "clickLogout"), []);
-		assertEquals(3, logoutPosts.length, "non-remembered regular logout posts logout");
-		assertEquals(ServerConfig.logoutUrl(), logoutPosts[2].url, "regular logout endpoint");
-		assertEquals(0, mapSize(logoutPosts[2].fields), "regular logout posts empty fields");
+		assertEquals(2, logoutPosts.length, "non-remembered regular logout posts logout");
+		assertEquals(ServerConfig.logoutUrl(), logoutPosts[1].url, "regular logout endpoint");
+		assertEquals(0, mapSize(logoutPosts[1].fields), "regular logout posts empty fields");
 		assertEquals(2, loginRoutes, "regular logout routes to login");
 
 		LobbySession.group = 1;
@@ -327,7 +326,7 @@ class LobbyServicesTest {
 		page = new LobbyPage();
 		page.pageHolder = holder;
 		Reflect.callMethod(page, Reflect.field(page, "clickLogout"), []);
-		assertEquals(3, logoutPosts.length, "remembered regular logout skips logout post");
+		assertEquals(2, logoutPosts.length, "remembered regular logout skips logout post");
 		assertEquals(3, loginRoutes, "remembered regular logout routes to login");
 
 		LobbyPage.createLevelEditorPage = previousFactory;
