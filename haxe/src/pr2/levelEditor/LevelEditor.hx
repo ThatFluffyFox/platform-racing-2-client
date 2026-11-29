@@ -957,6 +957,10 @@ class LevelEditor extends Page {
 		// now-unfocused layer is deselected so blocks/stamps/texts can never be
 		// selected at the same time (and blocks stop being selectable on art layers).
 		var blocksFocused = focusedEditorLayer == "blocks";
+		// Flash focusOn: blockGrid.visible = focused == blockBG; focusNone hides it.
+		if (blockGrid != null) {
+			blockGrid.visible = blocksFocused;
+		}
 		if (blockLayer != null) {
 			blockLayer.mouseEnabled = blocksFocused;
 			blockLayer.mouseChildren = blocksFocused;

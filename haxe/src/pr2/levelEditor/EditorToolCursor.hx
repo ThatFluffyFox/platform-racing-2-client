@@ -33,7 +33,9 @@ class EditorToolCursor extends CustomCursor {
 	}
 
 	override function keyUpHandler(e:KeyboardEvent):Void {
-		if (e.keyCode == Keyboard.COMMAND || e.keyCode == Keyboard.CONTROL) {
+		// Flash CustomCursor.keyUpHandler restores the remembered tool on any key
+		// release, not only Ctrl/Command.
+		if (!ignoresTemporaryDelete) {
 			manager.endTemporaryDelete();
 		}
 	}

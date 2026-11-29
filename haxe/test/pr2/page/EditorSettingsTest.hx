@@ -865,6 +865,18 @@ class EditorSettingsTest {
 		assertEquals("blocks", editor.selectedToolSidebar, "temporary delete restores sidebar");
 		assertEquals("brick", editor.selectedToolId, "temporary delete restores tool id");
 		assertEquals(false, Memory.has("leCursorTempInstanceType"), "temporary delete clears Memory on restore");
+		editor.toolCursor.beginTemporaryDelete();
+		assertEquals("delete", editor.selectedToolId, "Ctrl swaps to delete again");
+		@:privateAccess editor.toolCursor.current.keyUpHandler(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_UP, true, false, 0, Keyboard.A));
+		assertEquals("brick", editor.selectedToolId, "Flash restores the tool when any key is released, not only Ctrl");
+
+		assertTrue(editor.blockGrid.visible, "the block grid shows while blocks are focused");
+		editor.focusNone();
+		assertTrue(!editor.blockGrid.visible, "Flash focusNone hides the block grid");
+		editor.focusOnActiveObjectLayer();
+		assertTrue(!editor.blockGrid.visible, "the block grid stays hidden on art layers");
+		editor.focusOnBlocks();
+		assertTrue(editor.blockGrid.visible, "the block grid returns with the blocks layer");
 
 		editor.remove();
 		assertEquals(null, CustomCursor.instance, "editor teardown clears custom cursor singleton");
