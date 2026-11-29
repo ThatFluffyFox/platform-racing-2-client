@@ -97,6 +97,12 @@ class LevelEditor extends Page {
 	public var brushColor(default, null):Int = 0;
 	public var brushSize(default, null):Float = EditorDrawableLayer.DEFAULT_BRUSH_SIZE;
 	public var zoom(default, null):Float = 1;
+	/**
+		Flash `GamePage.scale`: the scale actually shown, gliding 30% of the way to
+		`zoom` every frame (`glideToScale`) until it is within 0.001.
+	**/
+	public var displayScale(default, null):Float = 1;
+	private var zoomGliding:Bool = false;
 	public var posX(default, null):Float = 0;
 	public var posY(default, null):Float = 0;
 	private var layerContainer:Null<Sprite>;
@@ -394,13 +400,47 @@ class LevelEditor extends Page {
 		if (Math.isNaN(nextZoom) || nextZoom <= 0) {
 			return;
 		}
-		zoom = nextZoom;
-		if (layerContainer != null) {
-			layerContainer.scaleX = zoom;
-			layerContainer.scaleY = zoom;
+		// Flash LevelEditor.setZoom: the grid redraws for the new zoom at once,
+		// while GamePage.glideToScale eases the shown scale towards it.
+		if (zoom != nextZoom) {
+			zoom = nextZoom;
+			zoomGliding = true;
 		}
 		if (blockGrid != null) {
 			blockGrid.setZoom(zoom);
+		}
+		applyDisplayScale();
+	}
+
+	/** One `GamePage.glideToScale` frame. */
+	private function stepZoomGlide():Void {
+		if (!zoomGliding) return;
+		displayScale += (zoom - displayScale) * 0.3;
+		if (Math.abs(displayScale - zoom) <= 0.001) {
+			displayScale = zoom;
+			zoomGliding = false;
+		}
+		applyDisplayScale();
+	}
+
+	/** Jump straight to the target zoom, skipping the glide (deterministic tests). */
+	public function finishZoomGlide():Void {
+		displayScale = zoom;
+		zoomGliding = false;
+		applyDisplayScale();
+	}
+
+	/**
+		Flash scales the whole editor page, whose origin is the stage centre, so the
+		view zooms around the middle of the screen; the layer container here starts
+		at the stage's top-left, so it is offset to keep that centre fixed.
+	**/
+	private function applyDisplayScale():Void {
+		if (layerContainer != null) {
+			layerContainer.scaleX = displayScale;
+			layerContainer.scaleY = displayScale;
+			layerContainer.x = BASE_HALF_STAGE_WIDTH * (1 - displayScale);
+			layerContainer.y = BASE_HALF_STAGE_HEIGHT * (1 - displayScale);
 		}
 		if (cameraStarted) {
 			setPos(posX, posY);
@@ -408,7 +448,7 @@ class LevelEditor extends Page {
 			applyLayerPositions();
 		}
 		if (toolCursor != null) {
-			toolCursor.setZoom(zoom);
+			toolCursor.setZoom(displayScale);
 		}
 		for (layer in objectLayers) {
 			layer.updateDrawObjectControlsForZoom();
@@ -1143,6 +1183,7 @@ class LevelEditor extends Page {
 
 	private function keyScroll(_:Event):Void {
 		if (!pr2.runtime.FrameClock.shouldRunSimulationFrame()) return;
+		stepZoomGlide();
 		var hasInput = movementKeyPressed(Keyboard.DOWN, "down")
 			|| movementKeyPressed(Keyboard.UP, "up")
 			|| movementKeyPressed(Keyboard.LEFT, "left")
@@ -1170,7 +1211,7 @@ class LevelEditor extends Page {
 		}
 		velX *= 0.6;
 		velY *= 0.6;
-		setPos(posX + velX / zoom, posY + velY / zoom);
+		setPos(posX + velX / displayScale, posY + velY / displayScale);
 	}
 
 	private function movementKeyPressed(primaryKey:Int, alternateField:String):Bool {
@@ -1243,11 +1284,16 @@ class LevelEditor extends Page {
 	}
 
 	private function clampScrollX(value:Float):Float {
-		return clamp(value, -LEVEL_WIDTH + BASE_HALF_STAGE_WIDTH / zoom, -BASE_HALF_STAGE_WIDTH / zoom);
+		// Flash LevelEditor.keyScroll limits the page camera with the shown scale:
+		// posX in [-levelWidth + 275 / scaleX, -275 / scaleX]. posX here carries the
+		// 275 centring that Flash keeps on the page itself.
+		return BASE_HALF_STAGE_WIDTH + clamp(value - BASE_HALF_STAGE_WIDTH, -LEVEL_WIDTH + BASE_HALF_STAGE_WIDTH / displayScale,
+			-BASE_HALF_STAGE_WIDTH / displayScale);
 	}
 
 	private function clampScrollY(value:Float):Float {
-		return clamp(value, -LEVEL_HEIGHT + BASE_HALF_STAGE_HEIGHT / zoom, -BASE_HALF_STAGE_HEIGHT / zoom);
+		return BASE_HALF_STAGE_HEIGHT + clamp(value - BASE_HALF_STAGE_HEIGHT, -LEVEL_HEIGHT + BASE_HALF_STAGE_HEIGHT / displayScale,
+			-BASE_HALF_STAGE_HEIGHT / displayScale);
 	}
 
 	private static inline function clamp(value:Float, min:Float, max:Float):Float {
@@ -1256,7 +1302,9 @@ class LevelEditor extends Page {
 
 	private function applyLayerPositions():Void {
 		if (blockGrid != null) {
-			blockGrid.setPos(posX, posY);
+			// Flash positions the grid from the page camera, relative to the page
+			// origin at the stage centre.
+			blockGrid.setPos(posX - BASE_HALF_STAGE_WIDTH, posY - BASE_HALF_STAGE_HEIGHT, BASE_HALF_STAGE_WIDTH, BASE_HALF_STAGE_HEIGHT);
 		}
 		if (blockLayer != null) {
 			positionLayer(blockLayer, 1);

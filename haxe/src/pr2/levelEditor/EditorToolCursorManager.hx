@@ -124,7 +124,7 @@ class EditorToolCursorManager {
 			return;
 		}
 		brush.setSize(editor.brushSize);
-		brush.setZoom(editor.zoom);
+		brush.setZoom(editor.displayScale);
 		brush.setColor(brush.eraseMode ? 0xFFFFFF : editor.brushColor);
 	}
 

@@ -574,13 +574,11 @@ class EditorSettingsTest {
 		grid.setZoom(0.5);
 		assertClose(1130, grid.drawnWidth, "zoomed-out block grid redraws wider in local coordinates");
 		assertClose(830, grid.drawnHeight, "zoomed-out block grid redraws taller in local coordinates");
-		grid.setPos(77, -44);
-		assertClose(expectedGridPos(77), grid.x, "block grid x follows camera modulo segment size");
-		assertClose(expectedGridPos(-44), grid.y, "block grid y follows camera modulo segment size");
-		assertTrue(grid.x <= 0 && grid.x + grid.drawnWidth >= BlockGridLines.VIEW_WIDTH / 0.5,
-			"block grid covers the full zoomed viewport horizontally");
-		assertTrue(grid.y <= 0 && grid.y + grid.drawnHeight >= BlockGridLines.VIEW_HEIGHT / 0.5,
-			"block grid covers the full zoomed viewport vertically");
+		grid.setPos(-77, -44);
+		assertClose(expectedGridPos(-77, grid.drawnWidth), grid.x, "block grid x follows Flash setPos");
+		assertClose(expectedGridPos(-44, grid.drawnHeight), grid.y, "block grid y follows Flash setPos");
+		assertClose(-557, grid.x, "block grid centres on the page origin horizontally");
+		assertClose(-404, grid.y, "block grid centres on the page origin vertically");
 		grid.remove();
 		assertEquals(null, grid.parent, "block grid remove detaches the overlay");
 
@@ -591,14 +589,21 @@ class EditorSettingsTest {
 		assertTrue(editor.blockGrid.parent.getChildIndex(editor.blockGrid) < editor.blockGrid.parent.getChildIndex(editor.blockLayer),
 			"block grid sits behind editor blocks");
 		editor.setZoom(0.5);
+		assertClose(1, editor.displayScale, "Flash glides towards a new zoom instead of jumping");
+		@:privateAccess editor.stepZoomGlide();
+		assertClose(0.85, editor.displayScale, "each glide frame moves 30% of the way to the zoom");
+		editor.finishZoomGlide();
+		assertClose(0.5, editor.displayScale, "glide finishes at the chosen zoom");
+		var container = editor.blockGrid.parent;
+		assertClose(0.5, container.scaleX, "editor layers use the shown scale");
+		assertClose(137.5, container.x, "editor zooms around the stage centre horizontally");
+		assertClose(100, container.y, "editor zooms around the stage centre vertically");
 		editor.setPos(-900, -720);
 		assertClose(1130, editor.blockGrid.drawnWidth, "editor zoom redraws block grid");
-		assertClose(expectedGridPos(editor.posX), editor.blockGrid.x, "editor pan repositions block grid x");
-		assertClose(expectedGridPos(editor.posY), editor.blockGrid.y, "editor pan repositions block grid y");
-		assertTrue(editor.blockGrid.x <= 0 && editor.blockGrid.x + editor.blockGrid.drawnWidth >= BlockGridLines.VIEW_WIDTH / editor.zoom,
-			"editor block grid covers the full visible background horizontally");
-		assertTrue(editor.blockGrid.y <= 0 && editor.blockGrid.y + editor.blockGrid.drawnHeight >= BlockGridLines.VIEW_HEIGHT / editor.zoom,
-			"editor block grid covers the full visible background vertically");
+		assertClose(275 + expectedGridPos(editor.posX - 275, editor.blockGrid.drawnWidth), editor.blockGrid.x,
+			"editor pan repositions block grid x");
+		assertClose(200 + expectedGridPos(editor.posY - 200, editor.blockGrid.drawnHeight), editor.blockGrid.y,
+			"editor pan repositions block grid y");
 		editor.remove();
 		assertEquals(null, editor.blockGrid, "editor teardown clears block grid reference");
 	}
@@ -836,6 +841,7 @@ class EditorSettingsTest {
 		var circle = editor.toolCursor.current.getChildAt(0);
 		editor.setBrushSize(12);
 		editor.setZoom(0.5);
+		editor.finishZoomGlide();
 		assertClose(6, circle.width, "brush cursor width scales by zoom");
 		assertClose(6, circle.height, "brush cursor height scales by zoom");
 		var circleBounds = circle.getBounds(editor.toolCursor.current);
@@ -1332,9 +1338,11 @@ class EditorSettingsTest {
 		assertNotNull(itemBlock.getChildByName("optionsButton"), "selected option blocks show the authored options button");
 
 		editor.setZoom(0.5);
+		editor.finishZoomGlide();
 		assertClose(2, itemBlock.deleteButtonScaleXForTests(), "block delete control counter-scales editor zoom");
 		assertClose(2, itemBlock.optionButtonScaleXForTests(), "block option control counter-scales editor zoom");
 		editor.setZoom(1);
+		editor.finishZoomGlide();
 
 		var startSegX = itemBlock.segX;
 		var startSegY = itemBlock.segY;
@@ -1446,6 +1454,7 @@ class EditorSettingsTest {
 		assertEquals(true, label.hasAuthoredEditButtonForTests(), "text object restores the authored edit button after editing");
 		assertEquals(true, label.hasColorPickerForTests(), "text object keeps the color picker control after editing");
 		editor.setZoom(0.5);
+		editor.finishZoomGlide();
 		assertClose(2, label.editButtonScaleXForTests(), "text edit button counter-scales editor zoom");
 		assertClose(0.8, label.colorPickerScaleXForTests(), "text color picker uses Flash 0.4 control scale and counters editor zoom");
 		assertClose(2, label.resizeHandleScaleXForTests(), "text draw-object resize handle counter-scales editor zoom");
@@ -1511,9 +1520,11 @@ class EditorSettingsTest {
 		assertEquals("o0;" + originalX + ";" + originalY, editor.activeObjectLayer.getActionString(), "stamp placement records Flash add-object action");
 		editor.activeObjectLayer.selectPlacedStampForTests(0);
 		editor.setZoom(0.5);
+		editor.finishZoomGlide();
 		assertClose(2, editor.activeObjectLayer.placedStampResizeHandleScaleXForTests(0),
 			"stamp draw-object resize handle counter-scales editor zoom");
 		editor.setZoom(1);
+		editor.finishZoomGlide();
 
 		editor.activeObjectLayer.dragPlacedStampForTests(0, point.x, point.y, point.x + 30, point.y + 45);
 		assertEquals(originalX + 30, editor.activeObjectLayer.placedObjects[0].x, "stamp drag rounds and stores moved x");
@@ -1578,9 +1589,9 @@ class EditorSettingsTest {
 		throw "expected a test point outside the editor menu";
 	}
 
-	private static function expectedGridPos(camera:Float):Float {
-		var rem = camera % BlockGridLines.SEG_SIZE;
-		return rem > 0 ? rem - BlockGridLines.SEG_SIZE : rem;
+	/** Flash BlockGridLines.setPos (its width includes the 1-unit stroke). */
+	private static function expectedGridPos(camera:Float, drawnSize:Float):Float {
+		return camera % BlockGridLines.SEG_SIZE - Math.floor((drawnSize + 1) / 2 / BlockGridLines.SEG_SIZE) * BlockGridLines.SEG_SIZE;
 	}
 
 	private static function assertClose(expected:Float, actual:Float, message:String, tolerance:Float = 0.01):Void {

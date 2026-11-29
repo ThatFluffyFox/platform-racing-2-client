@@ -9,6 +9,7 @@ class BlockGridLines extends Sprite {
 	public static inline var SEG_SIZE:Float = 30;
 	public static inline var VIEW_WIDTH:Float = 550;
 	public static inline var VIEW_HEIGHT:Float = 400;
+	private static inline var LINE_THICKNESS:Float = 1;
 
 	public var drawnWidth(default, null):Float = 0;
 	public var drawnHeight(default, null):Float = 0;
@@ -27,9 +28,14 @@ class BlockGridLines extends Sprite {
 		drawGrid(zoom);
 	}
 
-	public function setPos(remX:Float, remY:Float):Void {
-		x = gridOffsetForCamera(remX);
-		y = gridOffsetForCamera(remY);
+	/**
+		Flash `BlockGridLines.setPos`: `remX %= segSize; x = remX -
+		floor((width / 2) / segSize) * segSize`, so the grid is centred on the page
+		origin. `originX/Y` is where that origin sits in this parent.
+	**/
+	public function setPos(remX:Float, remY:Float, originX:Float = 0, originY:Float = 0):Void {
+		x = originX + remX % SEG_SIZE - Math.floor((drawnWidth + LINE_THICKNESS) / 2 / SEG_SIZE) * SEG_SIZE;
+		y = originY + remY % SEG_SIZE - Math.floor((drawnHeight + LINE_THICKNESS) / 2 / SEG_SIZE) * SEG_SIZE;
 	}
 
 	public function remove():Void {
@@ -45,7 +51,9 @@ class BlockGridLines extends Sprite {
 		drawnWidth = maxSegsX;
 		drawnHeight = maxSegsY;
 		graphics.clear();
-		graphics.lineStyle(1 / zoom, 0x777777, 0.25);
+		// Flash draws 1-unit lines in the scaled page, so they thin out (and fade)
+		// as the editor zooms out and thicken as it zooms in.
+		graphics.lineStyle(LINE_THICKNESS, 0x777777, 0.25);
 		var curX:Float = 0;
 		while (curX <= maxSegsX) {
 			graphics.moveTo(curX, 0);
@@ -58,10 +66,5 @@ class BlockGridLines extends Sprite {
 			graphics.lineTo(maxSegsX, curY);
 			curY += SEG_SIZE;
 		}
-	}
-
-	private static function gridOffsetForCamera(camera:Float):Float {
-		var rem = camera % SEG_SIZE;
-		return rem > 0 ? rem - SEG_SIZE : rem;
 	}
 }
