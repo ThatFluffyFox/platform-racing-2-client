@@ -118,6 +118,7 @@ class LocalPlayerControllerTest {
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testUnconfiguredMoveBlocksUseFlashRandomDirections", testUnconfiguredMoveBlocksUseFlashRandomDirections);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTimedMoveBlockPreviewDirections", testTimedMoveBlockPreviewDirections);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTimedMoveBlockShiftsAfterPreview", testTimedMoveBlockShiftsAfterPreview);
+		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testStackedMoveBlockMovesItsTileOccupant", testStackedMoveBlockMovesItsTileOccupant);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTimedMoveBlockRecursivelyMovesDestinationPushBlock", testTimedMoveBlockRecursivelyMovesDestinationPushBlock);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTimedMoveBlockWaitsWhenDestinationBlocked", testTimedMoveBlockWaitsWhenDestinationBlocked);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTimedMoveBlockWaitsWhenDestinationOccupied", testTimedMoveBlockWaitsWhenDestinationOccupied);
@@ -2077,6 +2078,24 @@ class LocalPlayerControllerTest {
 		assertEquals(3, events[2].tileY, "source push display event records source y");
 		assertEquals(2, events[2].toTileX, "source push display event records destination x");
 		assertEquals(4, events[2].toTileY, "source push display event records destination y");
+	}
+
+	// Flash Map: the later block in a tile owns the grid slot, and MoveBlock.shift
+	// moves whatever owns its tile. A finish stacked on a move block travels, the
+	// move block stays behind without collision.
+	private static function testStackedMoveBlockMovesItsTileOccupant():Void {
+		var level = new Level("stacked-move", "Stacked Move", 6, 6, 30, 1, new StatDefaults(50, 0.2 + 50 / 60, 2 + 50 / 40),
+			new TilePosition(1, 1), new TilePosition(5, 5), [
+				new LevelBlock(2, 3, BlockType.Move, "right"),
+				new LevelBlock(2, 3, BlockType.Finish)
+			]);
+		var harness = timedMoveHarness(level);
+		assertEquals(BlockType.Finish, level.blockAt(2, 3).type, "the later finish block owns the stacked tile");
+		harness.clock.advance(1000);
+		harness.player.step(new LocalPlayerInput());
+		assertEquals(BlockType.Finish, level.blockAt(3, 3).type, "the move block's shift carries the finish block");
+		assertEquals(null, level.blockAt(2, 3), "the move block stays behind without collision");
+		assertEquals(2, level.blocks[0].x, "the move block itself does not move");
 	}
 
 	private static function testTimedMoveBlockShiftsAfterPreview():Void {

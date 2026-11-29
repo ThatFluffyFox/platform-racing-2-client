@@ -33,6 +33,11 @@ class BlockController {
 	private final blockStates:LocalPlayerBlockStateStore = new LocalPlayerBlockStateStore();
 	private final disabledTeleportFrames:Map<String, Int> = new Map();
 	private final moveBlockDirections:Map<String, Int> = new Map();
+	/**
+		Flash `Map.moveBlocksArray` directions: one per MoveBlock object, including a
+		move block another block was stacked on (its tile no longer holds it).
+	**/
+	private final moveBlockOwnDirections:haxe.ds.ObjectMap<LevelBlock, Int> = new haxe.ds.ObjectMap();
 	private var moveBlockPhase:MoveBlockPhase = Preview;
 	private var moveBlockDeadlineMs:Null<Float> = null;
 	private var moveStartTimeMs:Float = 0;
@@ -142,29 +147,38 @@ class BlockController {
 
 	public function determineMoveBlockDirections():Void {
 		moveBlockDirections.clear();
+		moveBlockOwnDirections.clear();
 		for (block in level.blocks) {
 			if (block.type == BlockType.Move) {
-				moveBlockDirections.set(owner.blockKey(block.x, block.y), moveBlockDirection(block));
+				var direction = moveBlockDirection(block);
+				moveBlockOwnDirections.set(block, direction);
+				moveBlockDirections.set(owner.blockKey(block.x, block.y), direction);
 			}
 		}
 	}
 
+	/**
+		Flash `Map.doMoveBlocks` -> `MoveBlock.shift` -> `Block.move`: each move block
+		moves whatever occupies its own tile in the grid. When another block was
+		stacked on it in the level data, that block (say a finish block) is what
+		travels, and the move block stays behind without collision.
+	**/
 	public function shiftMoveBlocks():Void {
 		var moveBlocks = level.blocks.filter(function(block) return block.type == BlockType.Move);
 		for (block in moveBlocks) {
-			var direction = moveBlockDirections.get(owner.blockKey(block.x, block.y));
+			var direction = moveBlockOwnDirections.get(block);
 			if (direction == null) {
 				continue;
 			}
 			switch (direction) {
 				case 0:
-					owner.pushBlock(block, 0, 1);
+					owner.shiftMoveBlock(block, 0, 1);
 				case 1:
-					owner.pushBlock(block, 0, -1);
+					owner.shiftMoveBlock(block, 0, -1);
 				case 2:
-					owner.pushBlock(block, 1, 0);
+					owner.shiftMoveBlock(block, 1, 0);
 				case 3:
-					owner.pushBlock(block, -1, 0);
+					owner.shiftMoveBlock(block, -1, 0);
 				default:
 			}
 		}

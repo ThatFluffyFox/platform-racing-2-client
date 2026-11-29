@@ -104,6 +104,8 @@ class Course extends Sprite {
 	public var playerArray(default, null):Array<Character> = [];
 	public var playerSpectating(default, null):Null<Character>;
 	public var canSpectate(default, null):Bool = false;
+	/** Flash `Course.playerDone`: the local player finished or forfeited. */
+	public var localDone(default, null):Bool = false;
 	private var blockController:BlockController;
 	private var player:LocalCharacter;
 	private var camera:CameraFollow;
@@ -516,7 +518,13 @@ class Course extends Sprite {
 
 	private function maxCourseTimeSeconds():Int {
 		var parsed = Std.parseFloat(config.maxTime);
-		return Math.isNaN(parsed) ? 0 : Std.int(parsed);
+		var seconds = Math.isNaN(parsed) ? 0 : Std.int(parsed);
+		// Flash Course.setMaxTime: a 999-second limit on a level last saved before
+		// "infinite time" existed (Jan 2013) means no limit.
+		if (seconds == 999 && config.updatedTime < 1358640000) {
+			seconds = 0;
+		}
+		return seconds;
 	}
 
 	private function returnHatToStart(hat:HatEffect):Void {
@@ -597,7 +605,10 @@ class Course extends Sprite {
 		if (timer != null) {
 			timer.init();
 		}
-		toggleSpectatePossible(false);
+		// Flash Course.beginRace only takes spectating away from a player still racing.
+		if (!localDone) {
+			toggleSpectatePossible(false);
+		}
 		raceStarted = false;
 		countdown = new Countdown(onCountdownFinish);
 		// CountdownGraphic's art is registered on its own origin, so anchor it at
@@ -862,6 +873,26 @@ class Course extends Sprite {
 		toggleKeyScroll(value);
 	}
 
+	/**
+		Flash `Game.markPlayerDone`: the local character fades out (and tells the
+		other racers via `set_var`beginRemove`), spectating becomes possible and the
+		camera is released to the arrow keys.
+	**/
+	public function markLocalPlayerDone():Void {
+		if (localDone) {
+			return;
+		}
+		localDone = true;
+		if (localCharacter != null) {
+			localCharacter.beginRemove();
+		}
+		toggleSpectatePossible(true);
+		toggleKeyScroll(true);
+		if (stage != null) {
+			stage.focus = stage;
+		}
+	}
+
 	public function changeSpectate(tempId:Int):Void {
 		if (playerSpectating != null && tempId == playerSpectating.tempID) {
 			return;
@@ -947,6 +978,9 @@ class Course extends Sprite {
 		if (frameCounterActive) {
 			framesPlaying++;
 		}
+		if (!finishDrawingEmitted && levelRenderer != null && levelRenderer.isDrawingComplete()) {
+			emitFinishDrawingReady();
+		}
 		if (player == null) {
 			return;
 		}
@@ -958,7 +992,7 @@ class Course extends Sprite {
 			pr2.app.DebugSignal.set("race-phase", "loading");
 			return;
 		}
-		if (!localFinishHandled && !raceEnded) {
+		if (!localFinishHandled && !raceEnded && !localDone && !canSpectate) {
 			toggleKeyScroll(false);
 		}
 		reportRacePhase();
@@ -1377,9 +1411,10 @@ class Course extends Sprite {
 		}
 		if (localCharacter != null) {
 			localCharacter.emitFinishRace(finishId, finishX, finishY);
-			if (config.gameMode != "hat") {
-				localCharacter.beginRemove();
-			}
+		}
+		// Flash Game.finish: markPlayerDone for every mode but hat.
+		if (config.gameMode != "hat") {
+			markLocalPlayerDone();
 		}
 		if (onFinish != null) {
 			onFinish(state);
@@ -1641,6 +1676,11 @@ class Course extends Sprite {
 		if (keyScrollActive) {
 			applyKeyScroll();
 		} else {
+			// Flash Game.onSpectateKeyPress: an arrow key stops spectating.
+			if (canSpectate && playerSpectating != null && spectatePicker != null && (scrollUp || scrollDown || scrollLeft || scrollRight)
+				&& !(raceChat != null && raceChat.inputHasFocus())) {
+				spectatePicker.stopSpectating();
+			}
 			if (state.courseRotation != displayedCourseRotation) {
 				camera.snapTo(cameraTarget.x, cameraTarget.y);
 				displayedCourseRotation = state.courseRotation;

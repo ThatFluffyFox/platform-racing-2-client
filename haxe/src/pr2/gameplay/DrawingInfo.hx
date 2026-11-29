@@ -191,8 +191,9 @@ class DrawingInfo extends Removable {
 			}
 			var name = arg(args, key);
 			var time = arg(args, key + 1);
-			var drawing = boolArg(args, key + 2);
-			var stillHere = boolArg(args, key + 3, true);
+			// AS3 Boolean(arr[i]): any non-empty string is true, a missing one false.
+			var drawing = as3Boolean(args, key + 2);
+			var stillHere = as3Boolean(args, key + 3);
 			var isLocal = name.toLowerCase() == LobbySession.userName.toLowerCase();
 			if (isLocal && time != "forfeit") {
 				maybeSubmitKongStat(time);
@@ -364,13 +365,8 @@ class DrawingInfo extends Removable {
 		return index >= 0 && index < args.length && args[index] != null ? args[index] : "";
 	}
 
-	private static function boolArg(args:Array<String>, index:Int, fallback:Bool = false):Bool {
-		var value = arg(args, index);
-		if (value == "") {
-			return fallback;
-		}
-		var lower = value.toLowerCase();
-		return lower == "true" || lower == "1" || lower == "yes";
+	private static function as3Boolean(args:Array<String>, index:Int):Bool {
+		return args != null && index < args.length && args[index] != null && args[index] != "";
 	}
 
 	private static function number(value:String):Float {

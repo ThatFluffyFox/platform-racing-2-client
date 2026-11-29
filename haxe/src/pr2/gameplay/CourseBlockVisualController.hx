@@ -180,19 +180,19 @@ class CourseBlockVisualController {
 	}
 
 	public function emitFinishDrawingReady():Void {
-		if (owner.finishDrawingEmitted || owner.localCharacter == null) {
+		// Flash Game.endIntro sends this once the level has drawn, whether or not the
+		// server has created the local character yet; waiting for the character let
+		// the server start the race without this player and mark them forfeited.
+		if (owner.finishDrawingEmitted || owner.offlineMode) {
 			return;
 		}
 		owner.finishDrawingEmitted = true;
 		var cowboyChance = Std.parseInt(owner.config.cowboyChance);
-		owner.localCharacter.emitFinishDrawing(
-			Md5.encode(owner.data.saveString + Std.int(owner.config.levelId) + owner.data.version + pr2.net.ServerConfig.LEVEL_HASH_SALT),
-			owner.config.gameMode,
-			finishBlockPositions(),
-			owner.level.finishBlocks().length,
-			cowboyChance == null ? 5 : cowboyChance,
-			owner.config.badHats
-		);
+		var badHats = owner.config.badHats == null ? [] : owner.config.badHats;
+		pr2.net.LobbySocket.write('finish_drawing`'
+			+ Md5.encode(owner.data.saveString + Std.int(owner.config.levelId) + owner.data.version + pr2.net.ServerConfig.LEVEL_HASH_SALT) + '`'
+			+ owner.config.gameMode + '`' + finishBlockPositions() + '`' + owner.level.finishBlocks().length + '`'
+			+ (cowboyChance == null ? 5 : cowboyChance) + '`' + badHats.join(","));
 	}
 
 	public function finishBlockPositions():String {

@@ -1559,6 +1559,34 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		}
 	}
 
+	/**
+		Flash `MoveBlock.shift` -> `Block.move(dx, dy)`: unrotated and unaffected by
+		freezing. A push block in the way is pushed first (`Block.move`), then
+		`Map.moveBlock` moves the grid occupant of the move block's tile, if the
+		destination is empty and no racer stands in it.
+	**/
+	private function shiftMoveBlock(moveBlock:LevelBlock, dx:Int, dy:Int):Void {
+		flashBlockMove(moveBlock.x, moveBlock.y, dx, dy);
+	}
+
+	private function flashBlockMove(fromX:Int, fromY:Int, dx:Int, dy:Int):Void {
+		var destX = fromX + dx;
+		var destY = fromY + dy;
+		var destBlock = level.blockAt(destX, destY);
+		if (destBlock != null && destBlock.type == BlockType.Push) {
+			flashBlockMove(destX, destY, dx, dy);
+		}
+		var occupant = level.blockAt(fromX, fromY);
+		if (occupant == null || !level.containsTile(destX, destY) || level.blockAt(destX, destY) != null
+			|| blockController.playerOccupiesTile(destX, destY)) {
+			return;
+		}
+		blockController.moveBlockState(fromX, fromY, destX, destY);
+		occupant.x = destX;
+		occupant.y = destY;
+		blockVisualEvents.push(new BlockVisualEvent(BlockVisualEventKind.PushBlockMove, fromX, fromY, 1, destX, destY));
+	}
+
 	private function moveBlockChain(block:LevelBlock, dx:Int, dy:Int):Void {
 		var destX = block.x + dx;
 		var destY = block.y + dy;

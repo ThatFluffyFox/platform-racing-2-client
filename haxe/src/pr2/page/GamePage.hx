@@ -142,6 +142,9 @@ class GamePage extends Page implements GameCommandDelegate {
 			course.onFinish = onLocalFinish;
 			course.onOutOfTime = onCourseOutOfTime;
 			course.onCountdownFinished = closePrizePopup;
+			// Flash Game.loadHandler -> initSpectate: the picker shows once the level
+			// is set up, until the race begins.
+			course.toggleSpectatePossible(true);
 			if (pendingLocalInit != null) {
 				var localInit = pendingLocalInit;
 				course.createLocalCharacter(localInit);
@@ -718,6 +721,10 @@ class GamePage extends Page implements GameCommandDelegate {
 	private function markPlayerDone():Void {
 		playerDone = true;
 		hud.setDone();
+		// Flash Game.markPlayerDone: the racer leaves (fades out), spectating opens.
+		if (course != null) {
+			course.markLocalPlayerDone();
+		}
 	}
 
 	private function maybeShowFinishedPage():Void {

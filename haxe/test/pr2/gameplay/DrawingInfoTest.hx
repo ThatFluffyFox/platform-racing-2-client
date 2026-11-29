@@ -72,8 +72,10 @@ class DrawingInfoTest {
 		assertEquals(true, commands.hasCommand("finishTimes"), "constructor registers finishTimes");
 		info.addPlayer("Drawing", 1);
 		assertEquals(true, commands.dispatch("finishTimes", [
-			"Local", "65.347", "0", "1",
-			"Rival", "forfeit", "0", "0",
+			// Flash reads these flags with AS3 Boolean(): any non-empty string is true,
+			// so the server's false is an empty string (PHP false concatenated).
+			"Local", "65.347", "", "1",
+			"Rival", "forfeit", "", "",
 			"Sketchy", "0", "1", "1"
 		]), "finishTimes command dispatches");
 		assertEquals("Local", info.playerName(0), "local row name");
@@ -83,6 +85,13 @@ class DrawingInfoTest {
 		assertEquals("Sketchy", info.playerName(2), "drawing row name");
 		assertEquals("", info.timeText(2), "drawing row has no time yet");
 		assertEquals(true, info.isDrawing(2), "drawing row shows spinner");
+		info.finishRace(["Zero", "12", "0", "0"]);
+		assertEquals(true, info.isDrawing(0), "AS3 Boolean(\"0\") is true, so a \"0\" drawing flag shows the spinner like Flash");
+		info.finishRace([
+			"Local", "65.347", "", "1",
+			"Rival", "forfeit", "", "",
+			"Sketchy", "0", "1", "1"
+		]);
 		info.showLocalTimeHoverForTests();
 		assertEquals(true, info.hasLocalTimeHoverForTests(), "local time hover opens");
 		assertEquals("The time listed here is the time the server reports. This includes lag.\n\nSince you played for 81 frames at 27fps, your no-lag time is 0:03.00.",
@@ -102,8 +111,8 @@ class DrawingInfoTest {
 			submitted.push('$name=$value');
 		});
 		info.finishRace([
-			"Local", "77.2,2,5", "0", "1",
-			"Rival", "forfeit,1,5", "0", "1"
+			"Local", "77.2,2,5", "", "1",
+			"Rival", "forfeit,1,5", "", "1"
 		]);
 		assertEquals("1:17.20 (2/5)*", info.timeText(0), "objective local row formats time and count");
 		assertEquals("forfeit (1/5)", info.timeText(1), "objective forfeit keeps objective count");
@@ -111,7 +120,7 @@ class DrawingInfoTest {
 		info.remove();
 
 		var egg = new DrawingInfo(new CommandHandler(), Modes.egg);
-		egg.finishRace(["Local", "3", "0", "1"]);
+		egg.finishRace(["Local", "3", "", "1"]);
 		assertEquals("3", egg.timeText(0), "egg mode keeps raw score without local star");
 		egg.remove();
 		LobbySession.userName = savedName;
