@@ -339,13 +339,22 @@ class LevelArtLayer {
 	public final drawActions:Array<LevelDrawAction>;
 	public final objects:Array<LevelArtObject>;
 	public final texts:Array<LevelTextObject>;
+	/** Stamps and texts interleaved in saved order (Flash draws and indexes them in this order). */
+	public final entries:Array<Dynamic>;
 	public final scale:Float;
 
-	public function new(?drawActions:Array<LevelDrawAction>, ?objects:Array<LevelArtObject>, ?texts:Array<LevelTextObject>, scale:Float = 1) {
+	public function new(?drawActions:Array<LevelDrawAction>, ?objects:Array<LevelArtObject>, ?texts:Array<LevelTextObject>, scale:Float = 1,
+			?entries:Array<Dynamic>) {
 		this.drawActions = drawActions == null ? [] : drawActions;
 		this.objects = objects == null ? [] : objects;
 		this.texts = texts == null ? [] : texts;
 		this.scale = scale;
+		if (entries == null) {
+			entries = [];
+			for (object in this.objects) entries.push(object);
+			for (text in this.texts) entries.push(text);
+		}
+		this.entries = entries;
 	}
 }
 

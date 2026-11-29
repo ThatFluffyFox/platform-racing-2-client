@@ -92,6 +92,26 @@ class EditorStampDisplay extends Sprite {
 		positionInternals();
 	}
 
+	public var code(get, never):Int;
+
+	private function get_code():Int {
+		return placed.code;
+	}
+
+	public function setPosition(nextX:Float, nextY:Float):Void {
+		x = nextX;
+		y = nextY;
+		placed.x = Std.int(nextX);
+		placed.y = Std.int(nextY);
+		positionInternals();
+	}
+
+	public function setScale(nextScaleX:Float, nextScaleY:Float):Void {
+		scaleX = placed.scaleX = nextScaleX;
+		scaleY = placed.scaleY = nextScaleY;
+		positionInternals();
+	}
+
 	public function syncFromModel():Void {
 		x = placed.x;
 		y = placed.y;
@@ -109,8 +129,9 @@ class EditorStampDisplay extends Sprite {
 		dragStartX = x;
 		dragStartY = y;
 		alpha = 0.75;
+		// Flash DrawObject.beginDrag swaps depths with the topmost object.
 		if (parent != null && parent.numChildren > 1) {
-			parent.setChildIndex(this, parent.numChildren - 1);
+			parent.swapChildren(this, parent.getChildAt(parent.numChildren - 1));
 		}
 	}
 
@@ -135,14 +156,16 @@ class EditorStampDisplay extends Sprite {
 		dragTo(stageX, stageY);
 		dragging = false;
 		alpha = 1;
-		var changed = dragMoved || x != dragStartX || y != dragStartY;
 		x = Math.round(x);
 		y = Math.round(y);
 		placed.x = Std.int(x);
 		placed.y = Std.int(y);
-		if (changed) {
+		// Flash DrawObject.endDrag: `x != dragStartX || y == dragStartY`, so a click logs
+		// a move and a purely vertical drag does not.
+		if (x != dragStartX || y == dragStartY) {
 			owner.recordMoveStamp(this);
 		}
+		owner.bringToFront(this);
 		owner.selectPlacedStamp(this);
 	}
 
@@ -168,15 +191,13 @@ class EditorStampDisplay extends Sprite {
 		}
 		resizeDragTo(stageX, stageY);
 		resizing = false;
-		var changed = scaleX != resizeStartScaleX || scaleY != resizeStartScaleY;
 		scaleX = Math.round(scaleX * 100) / 100;
 		scaleY = Math.round(scaleY * 100) / 100;
 		placed.scaleX = scaleX;
 		placed.scaleY = scaleY;
 		positionInternals();
-		if (changed) {
-			owner.recordResizeStamp(this);
-		}
+		// Flash DrawObject.onResizeUp always records the resize.
+		owner.recordResizeStamp(this);
 		owner.selectPlacedStamp(this);
 	}
 

@@ -1176,6 +1176,25 @@ class LevelEditor extends Page {
 
 	private function onKeyDown(event:KeyboardEvent):Void {
 		pressedKeys[event.keyCode] = true;
+		if (event.keyCode == openfl.ui.Keyboard.DELETE || event.keyCode == openfl.ui.Keyboard.BACKSPACE) {
+			deleteSelectedFromKeyboard();
+		}
+	}
+
+	// Flash DrawObject.select listens for Delete/Backspace on the stage and calls
+	// deleteObject (recordDelete + remove) for a selected deleteable block or stamp.
+	private function deleteSelectedFromKeyboard():Void {
+		var focused = stage == null ? null : Std.downcast(stage.focus, openfl.text.TextField);
+		if (focused != null && focused.type == openfl.text.TextFieldType.INPUT) {
+			return;
+		}
+		if (selectedBlock != null && selectedBlock.deleteable) {
+			deleteBlock(selectedBlock);
+			return;
+		}
+		if (activeObjectLayer != null) {
+			activeObjectLayer.deleteSelectedStamp();
+		}
 	}
 
 	private function onKeyUp(event:KeyboardEvent):Void {

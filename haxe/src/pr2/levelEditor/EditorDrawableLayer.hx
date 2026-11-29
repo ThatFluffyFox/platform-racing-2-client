@@ -122,34 +122,50 @@ class EditorDrawableLayer extends Sprite {
 		notifyHistoryChanged();
 	}
 
+	/**
+		Flash DrawableBackground.undo: while the action below the last one is not a
+		stroke ("d"), move the last action to redo; then Background.undo moves one more.
+		A stroke and the colour/size/mode changes recorded before it go together.
+	**/
 	public function undo():Bool {
-		if (saveArray.length == 0) {
-			return false;
+		var had = saveArray.length > 0;
+		var i = saveArray.length - 2;
+		while (i >= 0) {
+			if (saveArray[i].charAt(0) == "d") {
+				break;
+			}
+			redoArray.push(saveArray.pop());
+			i--;
 		}
-		var action = saveArray.pop();
-		redoArray.push(action);
-		while (saveArray.length > 0 && saveArray[saveArray.length - 1].charAt(0) != "d") {
+		if (saveArray.length > 0) {
 			redoArray.push(saveArray.pop());
 		}
 		rebuildFromSaveArray();
 		notifyHistoryChanged();
-		return true;
+		return had;
 	}
 
+	/**
+		Flash DrawableBackground.redo mirrors undo but stops when the entry below the
+		last redo entry is a stroke, so after undoing a stroke that changed the brush
+		the first redo restores only the brush changes and a second redo the stroke.
+	**/
 	public function redo():Bool {
-		if (redoArray.length == 0) {
-			return false;
-		}
-		while (redoArray.length > 0) {
-			var action = redoArray.pop();
-			saveArray.push(action);
-			if (action.charAt(0) == "d") {
+		var had = redoArray.length > 0;
+		var i = redoArray.length - 2;
+		while (i >= 0) {
+			if (redoArray[i].charAt(0) == "d") {
 				break;
 			}
+			saveArray.push(redoArray.pop());
+			i--;
+		}
+		if (redoArray.length > 0) {
+			saveArray.push(redoArray.pop());
 		}
 		rebuildFromSaveArray();
 		notifyHistoryChanged();
-		return true;
+		return had;
 	}
 
 	public function remove():Void {

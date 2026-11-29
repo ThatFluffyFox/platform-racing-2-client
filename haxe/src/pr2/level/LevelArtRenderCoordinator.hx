@@ -8,6 +8,7 @@ import pr2.Constants;
 import pr2.gameplay.PrizePopup;
 import pr2.lobby.dialogs.Popup;
 import pr2.level.Level.LevelArtLayer;
+import pr2.level.Level.LevelTextObject;
 import pr2.level.LevelArtCursor.ArtDrawCursor;
 import pr2.level.LevelArtRasterizer.ArtRasterTiles;
 
@@ -39,8 +40,14 @@ class LevelArtRenderCoordinator {
 		} else {
 			try {
 				strokeTiles.applyAll(layer.drawActions);
-				owner.drawLayerObjects(container, layer.objects, layer.scale);
-				owner.drawLayerTexts(container, layer.texts, layer.scale);
+				for (entry in layer.entries) {
+					var text = Std.downcast(entry, LevelTextObject);
+					if (text != null) {
+						LevelRenderer.addLayerText(container, text, layer.scale);
+					} else {
+						LevelRenderer.addLayerObject(container, cast entry, layer.scale);
+					}
+				}
 			} catch (error:Dynamic) {
 				handleFailure(error);
 			}

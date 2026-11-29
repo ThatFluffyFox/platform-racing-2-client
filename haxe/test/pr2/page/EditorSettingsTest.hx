@@ -91,6 +91,8 @@ class EditorSettingsTest {
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testSelectedBlockButtonsClearNeighbours", testSelectedBlockButtonsClearNeighbours);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBlockDragPlacement", testBlockDragPlacement);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testFlashBlockReplayStacksStartBlock", testFlashBlockReplayStacksStartBlock);
+		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testFlashArtLayerActionLog", testFlashArtLayerActionLog);
+		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testFlashDrawLayerUndoRedoSteps", testFlashDrawLayerUndoRedoSteps);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testModalPopupBlocksEditorInput", testModalPopupBlocksEditorInput);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBlockObjectInteractions", testBlockObjectInteractions);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testObjectDeleterLifecycle", testObjectDeleterLifecycle);
@@ -107,7 +109,7 @@ class EditorSettingsTest {
 	private static function testStampObjectLimitUsesMessagePopup():Void {
 		var resets = 0;
 		var layer = new EditorObjectLayer(1, 1, function():Void resets++);
-		layer.placedObjects.resize(50000);
+		layer.fillObjectSlotsForTests(50000);
 		assertEquals(null, layer.addStamp(0, 100, 100), "stamp placement stops at Flash's per-layer object limit");
 		assertEquals(1, resets, "object-limit flow resets the selected editor tool");
 		var open = Popup.getOpen();
@@ -1107,6 +1109,67 @@ class EditorSettingsTest {
 	// Flash BlockObject.endDrag records "d<dragged index>" when a block lands on another
 	// one, and the replay skips deleting start blocks while the move overwrites the
 	// target cell, so undo + redo leaves the start block stacked on the replaced block.
+	// Flash ObjectBackground keeps stamps and texts in one objArray: action indices,
+	// saved order and replay all follow placement order.
+	private static function testFlashArtLayerActionLog():Void {
+		var layer = new EditorObjectLayer(1, 1);
+		layer.addText("hi", 100, 100, 0xFF0000);
+		layer.deselectItem();
+		var placed = layer.addStamp(0, 300, 300);
+		assertEquals(2, layer.saveArray.length, "text and stamp placement each log one action");
+		assertEquals("o0;" + placed.x + ";" + placed.y, layer.saveArray[1], "the stamp logs an attach after the text");
+		assertTrue(layer.getSaveString().split(",")[0].indexOf(";t;") > 0, "the earlier text is saved before the stamp");
+		var startY = placed.y;
+		layer.dragPlacedStampForTests(0, 310, 310, 310, 310);
+		assertEquals("m1;" + placed.x + ";" + placed.y, layer.saveArray[2], "a click logs a move with the stamp's objArray index");
+		layer.dragPlacedStampForTests(0, 310, 310, 310, 340);
+		assertEquals(3, layer.saveArray.length, "Flash does not log a purely vertical drag");
+		assertEquals(startY + 30, layer.placedObjects[0].y, "the vertical drag still moves the stamp");
+		assertTrue(layer.undo(), "the click move can be undone");
+		assertEquals(startY, layer.placedObjects[0].y, "undo replays the log, dropping the unlogged vertical drag");
+		assertTrue(layer.redo(), "the click move can be redone");
+		layer.addStamp(0, 300, 300);
+		var removed = layer.removeObjectsTouchingPoint(310, 310);
+		assertTrue(removed, "the delete tool removes a stamp under the point");
+		assertEquals(1, layer.placedObjects.length, "Flash's forward splice skips the stamp right after a removed one");
+		assertEquals("d1", layer.saveArray[layer.saveArray.length - 1], "the delete logs the removed stamp's objArray index");
+		layer.selectPlacedStampForTests(0);
+		assertTrue(layer.deleteSelectedStamp(), "Delete/Backspace removes the selected stamp");
+		assertEquals("d1", layer.saveArray[layer.saveArray.length - 1], "the keyboard delete is logged like Flash deleteObject");
+		assertEquals(0, layer.placedObjects.length, "the selected stamp is gone");
+
+		var text = new LevelTextObject("a", 5, 6, 0);
+		var object = new pr2.level.Level.LevelArtObject(0, 10, 20, 1, 1);
+		layer.loadArtLayer(new pr2.level.Level.LevelArtLayer([], [object], [text], 1, [text, object]));
+		assertEquals("ua;5;6;0;100;100", layer.saveArray[0], "loaded text becomes a Flash u action");
+		assertEquals("o0;10;20", layer.saveArray[1], "loaded stamps become Flash o actions in saved order");
+		assertTrue(layer.undo(), "loaded art can be undone");
+		assertEquals(0, layer.placedObjects.length, "undo removes the last loaded stamp");
+		assertEquals(1, layer.textObjects.length, "the earlier loaded text remains");
+		layer.remove();
+	}
+
+	// Flash DrawableBackground.redo stops when the entry below the last redo entry is a
+	// stroke, so a stroke that changed the brush colour needs two redo presses.
+	private static function testFlashDrawLayerUndoRedoSteps():Void {
+		var layer = new EditorDrawableLayer(1, 1);
+		layer.beginStroke(10, 10, "draw", 4, 0xFF0000);
+		layer.extendStroke(20, 20);
+		layer.finishStroke();
+		layer.beginStroke(30, 30, "draw", 4, 0x00FF00);
+		layer.extendStroke(40, 40);
+		layer.finishStroke();
+		assertEquals(4, layer.saveArray.length, "each stroke logs its colour change and its stroke");
+		assertTrue(layer.undo(), "the second stroke can be undone");
+		assertEquals(2, layer.saveArray.length, "undo removes the stroke with its colour change");
+		assertTrue(layer.redo(), "redo restores something");
+		assertEquals(3, layer.saveArray.length, "the first redo restores only the colour change");
+		assertEquals("c00ff00", layer.saveArray[2], "the colour change comes back first");
+		assertTrue(layer.redo(), "a second redo restores the stroke");
+		assertEquals(4, layer.saveArray.length, "the stroke comes back on the second redo");
+		layer.remove();
+	}
+
 	private static function testFlashBlockReplayStacksStartBlock():Void {
 		var editor = new LevelEditor();
 		editor.initialize();

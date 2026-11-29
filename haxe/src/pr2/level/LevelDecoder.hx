@@ -64,7 +64,8 @@ class LevelDecoder {
 	private static function decodeArtLayer(mode:String, objectString:String, drawString:String, scale:Float):LevelArtLayer {
 		var objects:Array<LevelArtObject> = [];
 		var texts:Array<LevelTextObject> = [];
-		for (entry in decodeArtObjects(mode, objectString)) {
+		var entries = decodeArtObjects(mode, objectString);
+		for (entry in entries) {
 			var text = Std.downcast(entry, LevelTextObject);
 			if (text != null) {
 				texts.push(text);
@@ -75,7 +76,7 @@ class LevelDecoder {
 				}
 			}
 		}
-		return new LevelArtLayer(decodeDrawActions(drawString), objects, texts, scale);
+		return new LevelArtLayer(decodeDrawActions(drawString), objects, texts, scale, [for (entry in entries) if (Std.isOfType(entry, LevelTextObject) || Std.isOfType(entry, LevelArtObject)) entry]);
 	}
 
 	public static function decodeDrawActions(drawString:String):Array<LevelDrawAction> {

@@ -207,9 +207,6 @@ class EditorTextObject extends Sprite {
 		var target = editField != null ? editField : displayField;
 		resizeBaseWidth = Math.max(target.width, 1);
 		resizeBaseHeight = Math.max(target.height, 1);
-		if (parent != null && parent.numChildren > 1) {
-			parent.setChildIndex(this, parent.numChildren - 1);
-		}
 	}
 
 	public function resizeDragTo(stageX:Float, stageY:Float):Void {
@@ -228,12 +225,10 @@ class EditorTextObject extends Sprite {
 		}
 		resizeDragTo(stageX, stageY);
 		resizing = false;
-		var changed = scaleX != resizeStartScaleX || scaleY != resizeStartScaleY;
 		resizeTo(scaleX, scaleY, false);
 		positionInternals();
-		if (changed) {
-			owner.recordResizeText(this);
-		}
+		// Flash DrawObject.onResizeUp always records the resize.
+		owner.recordResizeText(this);
 	}
 
 	public function beginDragAt(stageX:Float, stageY:Float):Void {
@@ -249,8 +244,9 @@ class EditorTextObject extends Sprite {
 		dragStartX = x;
 		dragStartY = y;
 		alpha = 0.75;
+		// Flash DrawObject.beginDrag swaps depths with the topmost object.
 		if (parent != null && parent.numChildren > 1) {
-			parent.setChildIndex(this, parent.numChildren - 1);
+			parent.swapChildren(this, parent.getChildAt(parent.numChildren - 1));
 		}
 	}
 
@@ -275,10 +271,14 @@ class EditorTextObject extends Sprite {
 		dragTo(stageX, stageY);
 		dragging = false;
 		alpha = 1;
-		var changed = dragMoved || x != dragStartX || y != dragStartY;
-		// Flash DrawObject.endDrag only selects the object (already done on press);
-		// editing starts from the edit button.
-		moveToLocal(x, y, changed);
+		x = Math.round(x);
+		y = Math.round(y);
+		// Flash DrawObject.endDrag: `x != dragStartX || y == dragStartY`, then holder.addChild.
+		// It only selects the object (already done on press); editing starts from the edit button.
+		if (x != dragStartX || y == dragStartY) {
+			owner.recordMoveText(this);
+		}
+		owner.bringToFront(this);
 	}
 
 	public function getEscapedText():String {

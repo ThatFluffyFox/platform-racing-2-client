@@ -3,6 +3,7 @@ package pr2.level;
 import haxe.Timer;
 import openfl.display.Sprite;
 import pr2.level.Level.LevelArtLayer;
+import pr2.level.Level.LevelTextObject;
 import pr2.level.Level.LevelDrawAction;
 import pr2.level.LevelArtRasterizer.ArtRasterTiles;
 
@@ -29,8 +30,7 @@ class ArtDrawCursor {
 	private final strokeTiles:ArtRasterTiles;
 	private var actionIndex:Int = 0;
 	private var strokeIndexComplete:Bool = false;
-	private var objectIndex:Int = 0;
-	private var textIndex:Int = 0;
+	private var entryIndex:Int = 0;
 
 	public function new(container:Sprite, strokeTiles:ArtRasterTiles, layer:LevelArtLayer) {
 		this.container = container;
@@ -91,27 +91,21 @@ class ArtDrawCursor {
 		if (flushMs > lastProfileMs) {
 			copyFlushProfile(actionIndex - 1, flushMs);
 		}
-		if (objectIndex < layer.objects.length) {
-			var objectStarted = Timer.stamp();
-			LevelRenderer.addLayerObject(container, layer.objects[objectIndex++], layer.scale);
-			lastProfileMs = (Timer.stamp() - objectStarted) * 1000;
-			lastProfileActionIndex = objectIndex - 1;
-			lastProfileKind = "object";
-			lastProfilePath = "object";
-			lastProfileMode = "";
-			lastProfileValueCount = 0;
-			lastProfileTileCount = 0;
-			lastProfileTileSpanX = 0;
-			lastProfileTileSpanY = 0;
-			return 1;
-		}
-		if (textIndex < layer.texts.length) {
-			var textStarted = Timer.stamp();
-			LevelRenderer.addLayerText(container, layer.texts[textIndex++], layer.scale);
-			lastProfileMs = (Timer.stamp() - textStarted) * 1000;
-			lastProfileActionIndex = textIndex - 1;
-			lastProfileKind = "text";
-			lastProfilePath = "text";
+		// Flash draws stamps and texts in saved order, so a text saved before a stamp sits under it.
+		if (entryIndex < layer.entries.length) {
+			var entryStarted = Timer.stamp();
+			var entryNumber = entryIndex;
+			var entry:Dynamic = layer.entries[entryIndex++];
+			var text = Std.downcast(entry, LevelTextObject);
+			if (text != null) {
+				LevelRenderer.addLayerText(container, text, layer.scale);
+			} else {
+				LevelRenderer.addLayerObject(container, cast entry, layer.scale);
+			}
+			lastProfileMs = (Timer.stamp() - entryStarted) * 1000;
+			lastProfileActionIndex = entryNumber;
+			lastProfileKind = text != null ? "text" : "object";
+			lastProfilePath = lastProfileKind;
 			lastProfileMode = "";
 			lastProfileValueCount = 0;
 			lastProfileTileCount = 0;
@@ -147,6 +141,6 @@ class ArtDrawCursor {
 	}
 
 	public function isComplete():Bool {
-		return actionIndex >= layer.drawActions.length && objectIndex >= layer.objects.length && textIndex >= layer.texts.length;
+		return actionIndex >= layer.drawActions.length && entryIndex >= layer.entries.length;
 	}
 }
