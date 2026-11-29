@@ -984,6 +984,25 @@ class LevelEditor extends Page {
 			layer.mouseEnabled = active;
 			layer.mouseChildren = active;
 		}
+		updateLayerFocusAlpha();
+	}
+
+	/**
+		Flash Background.unfocus sets alpha 0.25 on every layer but the focused one
+		(focusOn: 1), and LevelEditor.focusOn restores the focused art layer's
+		object/draw pair together; focusNone (Settings, BG) shows everything at 1.
+		The level background art is not part of this.
+	**/
+	private function updateLayerFocusAlpha():Void {
+		var none = focusedEditorLayer == "";
+		if (blockLayer != null) blockLayer.alpha = none || focusedEditorLayer == "blocks" ? 1 : 0.25;
+		var focusedIndex = switch (focusedEditorLayer) {
+			case "objects": objectLayers.indexOf(activeObjectLayer);
+			case "draw": drawLayers.indexOf(activeDrawLayer);
+			default: -1;
+		};
+		for (i in 0...objectLayers.length) objectLayers[i].alpha = none || i == focusedIndex ? 1 : 0.25;
+		for (i in 0...drawLayers.length) drawLayers[i].alpha = none || i == focusedIndex ? 1 : 0.25;
 	}
 
 	private function attachEditorBackground():Void backgroundController.attachEditorBackground();

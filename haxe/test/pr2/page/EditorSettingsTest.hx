@@ -990,6 +990,21 @@ class EditorSettingsTest {
 
 		editor.selectEditorTool("blocks", "brick");
 		assertEquals(true, editor.blockLayer.mouseChildren, "block layer is interactive while focused");
+		// Flash Background.unfocus/focusOn: the focused layer shows at full alpha,
+		// every other layer at 0.25, and focusNone shows them all.
+		editor.focusOnBlocks();
+		assertClose(1, editor.blockLayer.alpha, "focused block layer is opaque");
+		assertClose(0.25, editor.objectLayers[0].alpha, "unfocused art layer is dimmed like Flash");
+		editor.setActiveObjectLayer(2);
+		editor.focusOnActiveObjectLayer();
+		assertClose(0.25, editor.blockLayer.alpha, "block layer dims while an art layer is focused");
+		assertClose(1, editor.objectLayers[1].alpha, "focused art layer objects are opaque");
+		assertClose(1, editor.drawLayers[1].alpha, "focused art layer drawing is opaque with its objects");
+		assertClose(0.25, editor.drawLayers[0].alpha, "other art layers stay dimmed");
+		editor.focusNone();
+		assertClose(1, editor.blockLayer.alpha, "focusNone shows the block layer fully");
+		assertClose(1, editor.objectLayers[4].alpha, "focusNone shows every art layer fully");
+		editor.selectEditorTool("blocks", "brick");
 		var block = editor.blockLayer.blocks[0];
 		assertNotNull(block, "editor seeds at least one block");
 		editor.selectBlock(block);
