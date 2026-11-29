@@ -1803,9 +1803,12 @@ class Course extends Sprite {
 			return;
 		}
 		rotationTweenActive = active;
-		if (levelRenderer != null) {
-			levelRenderer.setArtCaching(!active);
-		}
+		// Flash's Course.startRotate disables the backgrounds' bitmap caching for
+		// the turn, because Flash re-rasterizes a cached bitmap whenever its
+		// rotation changes. OpenFL keeps the cache and just rotates it, and
+		// rebuilding it afterwards is the expensive part: turning caching back on
+		// re-applied every art layer's colour transform pixel by pixel, a ~0.5 s
+		// freeze at the end of each turn on big levels. So the cache stays on.
 		setStageQuality(active ? StageQuality.LOW : StageQuality.HIGH);
 	}
 

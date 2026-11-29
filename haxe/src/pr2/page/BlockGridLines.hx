@@ -53,18 +53,52 @@ class BlockGridLines extends Sprite {
 		graphics.clear();
 		// Flash draws 1-unit lines in the scaled page, so they thin out (and fade)
 		// as the editor zooms out and thicken as it zooms in.
-		graphics.lineStyle(LINE_THICKNESS, 0x777777, 0.25);
+		//
+		// The lines are 1-unit-wide filled quads drawn as triangles, not strokes:
+		// OpenFL draws strokes on a canvas at the on-screen scale, so every frame
+		// of a zoom glide re-rasterized the whole grid (up to ~2800 x 2000 px)
+		// and uploaded it as a texture. Solid-fill triangles render on the GPU at
+		// any scale. Horizontal lines stop at the vertical ones, so crossings are
+		// not doubled, as with one stroked path.
+		var half = LINE_THICKNESS / 2;
+		var vertices = new openfl.Vector<Float>();
+		var indices = new openfl.Vector<Int>();
+		function quad(x0:Float, y0:Float, x1:Float, y1:Float):Void {
+			var base = Std.int(vertices.length / 2);
+			vertices.push(x0);
+			vertices.push(y0);
+			vertices.push(x1);
+			vertices.push(y0);
+			vertices.push(x1);
+			vertices.push(y1);
+			vertices.push(x0);
+			vertices.push(y1);
+			indices.push(base);
+			indices.push(base + 1);
+			indices.push(base + 2);
+			indices.push(base);
+			indices.push(base + 2);
+			indices.push(base + 3);
+		}
+		var columns:Array<Float> = [];
 		var curX:Float = 0;
 		while (curX <= maxSegsX) {
-			graphics.moveTo(curX, 0);
-			graphics.lineTo(curX, maxSegsY);
+			columns.push(curX);
+			quad(curX - half, -half, curX + half, maxSegsY + half);
 			curX += SEG_SIZE;
 		}
 		var curY:Float = 0;
 		while (curY <= maxSegsY) {
-			graphics.moveTo(0, curY);
-			graphics.lineTo(maxSegsX, curY);
+			var from = -half;
+			for (column in columns) {
+				if (column - half > from) quad(from, curY - half, column - half, curY + half);
+				from = column + half;
+			}
+			if (maxSegsX + half > from) quad(from, curY - half, maxSegsX + half, curY + half);
 			curY += SEG_SIZE;
 		}
+		graphics.beginFill(0x777777, 0.25);
+		graphics.drawTriangles(vertices, indices);
+		graphics.endFill();
 	}
 }

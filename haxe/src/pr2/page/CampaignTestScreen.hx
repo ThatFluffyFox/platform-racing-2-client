@@ -196,6 +196,30 @@ class CampaignTestScreen extends Sprite {
 				}
 				add(ObjectCodes.BLOCK_START1, 20, 19);
 
+			case "rotate-art":
+				// The rotate layout over a lot of drawn art, for profiling a turn.
+				title = "Local Rotate Art Test";
+				for (col in 14...27) add(ObjectCodes.BLOCK_BRICK, col, 20);
+				for (col in 14...27) add(ObjectCodes.BLOCK_BASIC2, col, 11);
+				for (row in 12...20) {
+					add(ObjectCodes.BLOCK_BASIC1, 14, row);
+					add(ObjectCodes.BLOCK_BASIC1, 26, row);
+				}
+				add(ObjectCodes.BLOCK_START1, 20, 19);
+				add(ObjectCodes.BLOCK_ROTATE_RIGHT, 20, 16);
+				for (layer in 0...3) {
+					var actions:Array<LevelDrawAction> = [
+						new LevelDrawAction("c", [0x336699 + layer * 0x221100]),
+						new LevelDrawAction("t", [4])
+					];
+					for (index in 0...600) {
+						var x = 300 + index % 30 * 25;
+						var y = 250 + Std.int(index / 30) % 20 * 22;
+						actions.push(new LevelDrawAction("d", [x, y, 20, -12, 10, 20, -24, 6]));
+					}
+					artLayers.push(new LevelArtLayer(actions));
+				}
+
 			case "crumble":
 				// Crumble sandbox: a tall drop onto stacked crumble blocks, so the
 				// landings break them and spray pieces (for profiling the effect).
