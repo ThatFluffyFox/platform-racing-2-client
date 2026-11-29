@@ -47,7 +47,10 @@ class AccountCharacter extends Sprite {
 		// Part art is tessellated into GPU triangle meshes (`GpuVectorMesh`) once per
 		// part, so the idle animation transforms them on the GPU instead of repainting
 		// each part on the CPU every frame.
-		display = new CharacterView(0, -1, null, "stand", {head: headId, body: bodyId, feet: feetId}, [hatId, 1, 1, 1], true);
+		display = new CharacterView(0, -1, null, "stand", {head: headId, body: bodyId, feet: feetId}, [hatId, 1, 1, 1]);
+		// Switch to meshes once shown, so previews that never reach the stage skip
+		// the one-time tessellation.
+		addEventListener(openfl.events.Event.ADDED_TO_STAGE, function(_):Void display.setGpuVectorParts(true));
 		// The neutral rig retains the authored ~0.15 root matrix, so the wrapper
 		// remains at scale 1 exactly like Flash's Character instance.
 		addChild(display);
