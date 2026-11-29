@@ -33,8 +33,11 @@ import openfl.geom.Matrix;
 	caller keeps the original vector commands.
 **/
 class GpuVectorMesh {
-	/** Curve flattening tolerance as a fraction of the art's larger side. */
-	private static inline var TOLERANCE_FRACTION:Float = 1 / 1800;
+	/**
+		Curve flattening tolerance as a fraction of the art's larger side: well under
+		a tenth of a pixel at the sizes characters are shown.
+	**/
+	private static inline var TOLERANCE_FRACTION:Float = 1 / 500;
 	private static inline var MIN_TOLERANCE:Float = 0.01;
 	private static inline var EPSILON:Float = 1e-9;
 	private static inline var GRADIENT_SIZE:Int = 256;

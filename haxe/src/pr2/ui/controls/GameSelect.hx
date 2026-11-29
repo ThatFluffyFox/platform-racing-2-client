@@ -20,6 +20,9 @@ import pr2.ui.StageFocus;
 
 /** Typed collapsed select/list model with deterministic keyboard navigation. */
 class GameSelect<T> extends NativeControl {
+	/** fl.controls.List's default rowHeight; ComboBox exposes no way to change it. */
+	public static inline var ROW_HEIGHT:Int = 20;
+
 	public var selectedIndex(default, set):Int = -1;
 	public var selectedOption(get, never):Null<SelectOption<T>>;
 	public var selectedItem(get, never):Null<T>;
@@ -128,7 +131,7 @@ class GameSelect<T> extends NativeControl {
 		holder.x = 0;
 		holder.y = controlHeight;
 		var visibleRows = visibleRowCount();
-		var listHeight = visibleRows * 22 + 4;
+		var listHeight = visibleRows * ROW_HEIGHT + 4;
 		var listSkin = new Sprite();
 		listSkin.mouseEnabled = false;
 		var listArt = NativeAssets.svg(StaticSvg.ListSkin);
@@ -146,7 +149,7 @@ class GameSelect<T> extends NativeControl {
 			row.useHandCursor = true;
 			row.mouseChildren = false;
 			row.x = 2;
-			row.y = 2 + (index - start) * 22;
+			row.y = 2 + (index - start) * ROW_HEIGHT;
 			drawRow(row, index, false);
 			row.addEventListener(MouseEvent.ROLL_OVER, function(_:MouseEvent):Void drawRow(row, index, true));
 			row.addEventListener(MouseEvent.ROLL_OUT, function(_:MouseEvent):Void drawRow(row, index, false));
@@ -183,7 +186,7 @@ class GameSelect<T> extends NativeControl {
 		var rowArt = NativeAssets.svg(asset);
 		rowArt.scale9Grid = new Rectangle(1, 1, 150, 20);
 		rowArt.width = Math.max(1, controlWidth - 4 - (options.length > visibleRowCount() ? 16 : 0));
-		rowArt.height = 22;
+		rowArt.height = ROW_HEIGHT;
 		skin.addChild(rowArt);
 		row.addChild(skin);
 		var text = new TextField();
@@ -191,10 +194,13 @@ class GameSelect<T> extends NativeControl {
 		text.selectable = false;
 		text.defaultTextFormat = new TextFormat(NativeAssets.font(FontAsset.Body), 11, 0, false, false, false, null, null, TextFormatAlign.LEFT);
 		text.x = 5;
-		text.y = (22 - text.textHeight) / 2 - 2;
 		text.width = Math.max(1, rowArt.width - 10);
-		text.height = 22;
 		text.text = options[index].label;
+		// fl CellRenderer (LabelButton.drawLayout): the label field is textHeight + 4
+		// tall and centred in the row. Measured after the text is set; measuring
+		// first read 0 and dropped every label to the bottom of its row.
+		text.height = text.textHeight + 4;
+		text.y = Math.round((ROW_HEIGHT - text.height) / 2);
 		row.addChild(text);
 	}
 	private function openDropdown():Void {
@@ -211,7 +217,7 @@ class GameSelect<T> extends NativeControl {
 	}
 	private function mountListOnStage():Void {
 		if (stage == null || listHolder == null) return;
-		var listHeight = visibleRowCount() * 22 + 4;
+		var listHeight = visibleRowCount() * ROW_HEIGHT + 4;
 		var below = stage.globalToLocal(localToGlobal(new Point(0, controlHeight)));
 		var above = stage.globalToLocal(localToGlobal(new Point(0, -listHeight)));
 		var bottom = stage.globalToLocal(localToGlobal(new Point(0, controlHeight + listHeight)));
