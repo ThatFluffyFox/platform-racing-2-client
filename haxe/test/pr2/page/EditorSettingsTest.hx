@@ -78,6 +78,7 @@ class EditorSettingsTest {
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBackgroundButtonCommit", testBackgroundButtonCommit);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testEditorBackgroundAndLayerParity", testEditorBackgroundAndLayerParity);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testBlockGridLinesFollowZoomAndCamera", testBlockGridLinesFollowZoomAndCamera);
+		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testSuperSecretRotationVisualizer", testSuperSecretRotationVisualizer);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testAlternateMovementControlsPanEditorCamera", testAlternateMovementControlsPanEditorCamera);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testTextObjectSaveStringUsesDecodedArtFormat", testTextObjectSaveStringUsesDecodedArtFormat);
 		pr2.DeterministicTestMode.runTest("EditorSettingsTest.testValueSettingsPopupCommit", testValueSettingsPopupCommit);
@@ -606,6 +607,61 @@ class EditorSettingsTest {
 			"editor pan repositions block grid y");
 		editor.remove();
 		assertEquals(null, editor.blockGrid, "editor teardown clears block grid reference");
+	}
+
+	private static function testSuperSecretRotationVisualizer():Void {
+		pr2.levelEditor.SuperSecretOptions.resetForTests();
+		var seg = pr2.levelEditor.RotationCollisionGhosts.rotatedSeg(450, 338, 90);
+		assertEquals(338, seg.x, "Data.rotatePoint 90 puts y in x");
+		assertEquals(-451, seg.y, "Data.rotatePoint 90 puts -x in y");
+		seg = pr2.levelEditor.RotationCollisionGhosts.rotatedSeg(450, 338, 180);
+		assertEquals(-451, seg.x, "180 negates x");
+		assertEquals(-339, seg.y, "180 negates y");
+		seg = pr2.levelEditor.RotationCollisionGhosts.rotatedSeg(450, 338, -90);
+		assertEquals(-339, seg.x, "-90 puts -y in x");
+		assertEquals(450, seg.y, "-90 puts x in y");
+
+		var now = 100.0;
+		LevelEditor.secretComboClock = () -> now;
+		var editor = new LevelEditor();
+		editor.initialize();
+		var button = editor.menu.art.superSecretButton;
+		assertEquals(false, button.visible, "Super Secret Options starts hidden");
+		for (key in [Keyboard.NUMBER_9, Keyboard.F]) {
+			@:privateAccess editor.onKeyDown(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_DOWN, true, false, 0, key));
+			@:privateAccess editor.onKeyUp(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_UP, true, false, 0, key));
+			now += 0.3;
+		}
+		assertEquals(false, button.visible, "9 and F alone do not show it");
+		@:privateAccess editor.onKeyDown(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_DOWN, true, false, 0, Keyboard.B));
+		assertEquals(true, button.visible, "9 + F + B within a second shows Super Secret Options");
+
+		var start = editor.blockLayer.localToGlobal(new Point(450 * 30 + 15, 338 * 30 + 15));
+		var placed = editor.blockLayer.addBlockAtStage(ObjectCodes.BLOCK_BASIC1, null, start.x, start.y, false);
+		assertNotNull(placed, "a block to rotate");
+		assertEquals(false, editor.rotationJumpAt(start.x, start.y), "Ctrl-click does nothing while the visualizer is off");
+		pr2.levelEditor.SuperSecretOptions.rotationCollisionVisualizer = true;
+		assertEquals(true, editor.rotationGhosts.visible, "turning it on shows the rotated copies");
+		assertEquals(3, editor.rotationGhosts.ghosts.length, "one copy per turn");
+		var label = editor.menu.art.rotationLabel;
+		assertEquals(true, editor.rotationJumpAt(start.x, start.y), "Ctrl-click on a block jumps");
+		assertClose(275 - (338 * 30 + 15), editor.posX, "camera goes to the +90 copy (x)");
+		assertClose(200 - (-451 * 30 + 15), editor.posY, "camera goes to the +90 copy (y), outside the normal level area");
+		assertEquals(true, label.visible && label.text.indexOf("+90") >= 0, 'the label says +90: ${label.text}');
+		var center = editor.blockLayer.localToGlobal(new Point(338 * 30 + 15, -451 * 30 + 15));
+		assertEquals(true, editor.rotationJumpAt(center.x, center.y), "Ctrl-click on a copy jumps back");
+		assertClose(275 - (450 * 30 + 15), editor.posX, "back at the block");
+		assertEquals(true, label.text.indexOf("original") >= 0, 'the label says original: ${label.text}');
+		start = editor.blockLayer.localToGlobal(new Point(450 * 30 + 15, 338 * 30 + 15));
+		editor.rotationJumpAt(start.x, start.y);
+		assertEquals(true, label.text.indexOf("+180") >= 0, 'the next Ctrl-click goes on to +180: ${label.text}');
+		assertClose(200 - (-339 * 30 + 15), editor.posY, "camera goes to the +180 copy");
+		pr2.levelEditor.SuperSecretOptions.rotationCollisionVisualizer = false;
+		assertEquals(false, label.visible, "turning it off hides the label");
+		assertTrue(editor.posY <= 0, "and brings the camera back inside the level");
+		editor.remove();
+		LevelEditor.secretComboClock = haxe.Timer.stamp;
+		pr2.levelEditor.SuperSecretOptions.resetForTests();
 	}
 
 	private static function testAlternateMovementControlsPanEditorCamera():Void {

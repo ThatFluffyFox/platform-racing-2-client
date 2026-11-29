@@ -92,6 +92,7 @@ class LevelEditorMenu extends Sprite {
 		bind("testButton", clickTest);
 		bind("newButton", clickNew);
 		bind("exitButton", clickExit);
+		bind("superSecretButton", clickSuperSecretOptions);
 		var zoomSelect = zoomCombo();
 		if (zoomSelect != null) {
 			zoomSelect.addEventListener(Event.CHANGE, chooseZoom);
@@ -104,6 +105,27 @@ class LevelEditorMenu extends Sprite {
 			setButtonEnabled("loadButton", false);
 		}
 		reset();
+	}
+
+	/** Port-only: 9 + F + B shows the "Super Secret Options" button above Save, or hides it again. */
+	public function toggleSuperSecretButton():Void {
+		art.superSecretButton.visible = !art.superSecretButton.visible;
+	}
+
+	private function clickSuperSecretOptions():Void {
+		new SuperSecretOptionsPopup();
+	}
+
+	/** Shows the turn a rotation-visualizer Ctrl-click went to under Art 00 (0 = the block itself, null hides it). */
+	public function showSentRotation(rotation:Null<Int>):Void {
+		var label = art.rotationLabel;
+		if (rotation == null) {
+			label.visible = false;
+			return;
+		}
+		label.text = rotation == 0 ? " Sent to: original block (0\u00B0)" : " Sent to rotation: " + SuperSecretOptionsPopup.SuperSecretOptionsView.rotationText(rotation);
+		label.width = label.textWidth + 10;
+		label.visible = true;
 	}
 
 	public function setReportsMode(on:Bool = false):Void {

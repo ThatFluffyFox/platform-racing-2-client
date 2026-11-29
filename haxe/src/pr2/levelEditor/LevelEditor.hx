@@ -66,6 +66,19 @@ class LevelEditor extends Page {
 	public var activeDrawLayer(default, null):Null<EditorDrawableLayer>;
 	public var activeObjectLayer(default, null):Null<EditorObjectLayer>;
 	public var blockGrid(default, null):Null<BlockGridLines>;
+	/** Port-only Super Secret Options overlay: blocks rotated about 0,0 (see RotationCollisionGhosts). */
+	public var rotationGhosts(default, null):Null<RotationCollisionGhosts>;
+	/** The block the last visualizer Ctrl-click left from, and which of its turns it went to. */
+	private var rotationJumpBlock:Null<EditorBlockObject>;
+	private var rotationJumpIndex:Int = -1;
+	private var rotationGhostFrames:Int = 0;
+	/** Held state and last press time of 9, F and B (in that order) for the Super Secret Options combo. */
+	private var secretComboHeld:Array<Bool> = [false, false, false];
+	private var secretComboPressedAt:Array<Float> = [Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
+	/** Seconds within which 9, F and B must all be pressed (held keys always count). */
+	private static inline var SECRET_COMBO_WINDOW:Float = 1.0;
+	/** Clock for the combo window; tests replace it. */
+	@:noCompletion public static var secretComboClock:Void->Float = haxe.Timer.stamp;
 	public var blockLayer(default, null):Null<EditorBlockLayer>;
 	public var selectedBlock(default, null):Null<EditorBlockObject>;
 	public var lastBlockOptionsRequest(default, null):Null<EditorBlockObject>;
@@ -161,6 +174,9 @@ class LevelEditor extends Page {
 		layerContainer.addChild(blockGrid);
 		blockLayer = new EditorBlockLayer(this);
 		layerContainer.addChild(blockLayer);
+		rotationGhosts = new RotationCollisionGhosts();
+		layerContainer.addChild(rotationGhosts);
+		SuperSecretOptions.onChange = syncRotationVisualizer;
 		attachArtLayers();
 		centerOnStart();
 		addEventListener(MouseEvent.MOUSE_DOWN, placeSelectedToolFromMouse);
@@ -184,6 +200,7 @@ class LevelEditor extends Page {
 		addChild(menu);
 		menu.setReportsMode(reportsMode);
 		addChild(overlayLayer);
+		syncRotationVisualizer();
 		if (initialVariables != null) {
 			applyLoadedLevelData(new ServerLevelData(initialVariables, true), reportsMode);
 			initialVariables = null;
@@ -909,6 +926,13 @@ class LevelEditor extends Page {
 				blockGrid.remove();
 			}
 			blockGrid = null;
+			if (rotationGhosts != null) {
+				rotationGhosts.clear();
+				if (rotationGhosts.parent != null) rotationGhosts.parent.removeChild(rotationGhosts);
+			}
+			rotationGhosts = null;
+			rotationJumpBlock = null;
+			if (SuperSecretOptions.onChange == syncRotationVisualizer) SuperSecretOptions.onChange = null;
 			selectedBlock = null;
 			lastBlockOptionsRequest = null;
 			deletingBlocks = false;
@@ -981,6 +1005,10 @@ class LevelEditor extends Page {
 		for (index in [3, 4]) {
 			layerContainer.addChild(objectLayers[index]);
 			layerContainer.addChild(drawLayers[index]);
+		}
+		if (rotationGhosts != null) {
+			// Port-only overlay, above every layer so the copies always show.
+			layerContainer.addChild(rotationGhosts);
 		}
 		activeDrawLayer = drawLayers[0];
 		activeObjectLayer = objectLayers[0];
@@ -1184,6 +1212,7 @@ class LevelEditor extends Page {
 	private function keyScroll(_:Event):Void {
 		if (!pr2.runtime.FrameClock.shouldRunSimulationFrame()) return;
 		stepZoomGlide();
+		refreshRotationGhosts();
 		var hasInput = movementKeyPressed(Keyboard.DOWN, "down")
 			|| movementKeyPressed(Keyboard.UP, "up")
 			|| movementKeyPressed(Keyboard.LEFT, "left")
@@ -1220,7 +1249,9 @@ class LevelEditor extends Page {
 	}
 
 	private function onKeyDown(event:KeyboardEvent):Void {
+		var repeat = pressedKeys.exists(event.keyCode);
 		pressedKeys[event.keyCode] = true;
+		if (!repeat) trackSecretCombo(event.keyCode);
 		if (event.keyCode == openfl.ui.Keyboard.DELETE || event.keyCode == openfl.ui.Keyboard.BACKSPACE) {
 			deleteSelectedFromKeyboard();
 		}
@@ -1244,6 +1275,102 @@ class LevelEditor extends Page {
 
 	private function onKeyUp(event:KeyboardEvent):Void {
 		pressedKeys.remove(event.keyCode);
+		var index = secretComboIndex(event.keyCode);
+		if (index >= 0) secretComboHeld[index] = false;
+	}
+
+	/**
+		Port-only: 9 + F + B, held together or pressed within SECRET_COMBO_WINDOW
+		in any order, shows the Super Secret Options button above Save (again
+		hides it). Ignored while typing in a text field.
+	**/
+	private function trackSecretCombo(keyCode:Int):Void {
+		var index = secretComboIndex(keyCode);
+		if (index < 0) return;
+		var focused = stage == null ? null : Std.downcast(stage.focus, openfl.text.TextField);
+		if (focused != null && focused.type == openfl.text.TextFieldType.INPUT) return;
+		secretComboHeld[index] = true;
+		var now = secretComboClock();
+		secretComboPressedAt[index] = now;
+		for (i in 0...3) {
+			if (!secretComboHeld[i] && now - secretComboPressedAt[i] > SECRET_COMBO_WINDOW) return;
+		}
+		for (i in 0...3) secretComboPressedAt[i] = Math.NEGATIVE_INFINITY;
+		if (menu != null) menu.toggleSuperSecretButton();
+	}
+
+	private static function secretComboIndex(keyCode:Int):Int {
+		return (keyCode == openfl.ui.Keyboard.NUMBER_9 || keyCode == openfl.ui.Keyboard.NUMPAD_9) ? 0
+			: (keyCode == openfl.ui.Keyboard.F ? 1 : (keyCode == openfl.ui.Keyboard.B ? 2 : -1));
+	}
+
+	private function syncRotationVisualizer():Void {
+		var on = SuperSecretOptions.rotationCollisionVisualizer;
+		if (rotationGhosts != null) {
+			rotationGhosts.visible = on;
+			if (on && blockLayer != null) rotationGhosts.update(blockLayer.blocks);
+			else rotationGhosts.clear();
+			if (on) applyLayerPositions();
+		}
+		if (!on) {
+			rotationJumpBlock = null;
+			rotationJumpIndex = -1;
+			if (menu != null) menu.showSentRotation(null);
+			// Back inside the normal camera range.
+			setPos(posX, posY);
+		}
+	}
+
+	/** Keeps the rotated copies in step with block edits (checked every few frames). */
+	private function refreshRotationGhosts():Void {
+		if (!SuperSecretOptions.rotationCollisionVisualizer || rotationGhosts == null || blockLayer == null) return;
+		if (++rotationGhostFrames < 6) return;
+		rotationGhostFrames = 0;
+		rotationGhosts.update(blockLayer.blocks);
+	}
+
+	/**
+		Visualizer Ctrl-click: on a rotated copy, go back to its block; on a
+		block, go to its next rotated copy (90, 180, -90, then round again). The
+		turn it went to is shown under Art 00. Returns whether it handled the click.
+	**/
+	public function rotationJumpAt(stageX:Float, stageY:Float):Bool {
+		if (!SuperSecretOptions.rotationCollisionVisualizer || rotationGhosts == null || blockLayer == null) return false;
+		rotationGhosts.update(blockLayer.blocks);
+		var local = blockLayer.globalToLocal(new openfl.geom.Point(stageX, stageY));
+		var segX = Math.floor(local.x / segSize);
+		var segY = Math.floor(local.y / segSize);
+		var block:Null<EditorBlockObject> = null;
+		for (candidate in blockLayer.blocks) {
+			if (candidate.segX == segX && candidate.segY == segY && !RotationCollisionGhosts.isStart(candidate)) {
+				block = candidate;
+				break;
+			}
+		}
+		if (block == null) {
+			var ghost = rotationGhosts.ghostAt(segX, segY);
+			if (ghost == null) return false;
+			rotationJumpBlock = ghost.source;
+			rotationJumpIndex = RotationCollisionGhosts.ROTATIONS.indexOf(ghost.rotation);
+			centerOnSeg(ghost.source.segX, ghost.source.segY);
+			if (menu != null) menu.showSentRotation(0);
+			return true;
+		}
+		rotationJumpIndex = rotationJumpBlock == block ? (rotationJumpIndex + 1) % RotationCollisionGhosts.ROTATIONS.length : 0;
+		rotationJumpBlock = block;
+		var rotation = RotationCollisionGhosts.ROTATIONS[rotationJumpIndex];
+		var target = RotationCollisionGhosts.rotatedSeg(block.segX, block.segY, rotation);
+		centerOnSeg(target.x, target.y);
+		if (menu != null) menu.showSentRotation(rotation);
+		return true;
+	}
+
+	/** Puts a tile's centre in the middle of the view. */
+	private function centerOnSeg(segX:Int, segY:Int):Void {
+		cameraStarted = true;
+		velX = 0;
+		velY = 0;
+		setPos(BASE_HALF_STAGE_WIDTH - (segX * segSize + segSize / 2), BASE_HALF_STAGE_HEIGHT - (segY * segSize + segSize / 2));
 	}
 
 	private function clearPressedKeys(_:Event):Void {
@@ -1287,13 +1414,15 @@ class LevelEditor extends Page {
 		// Flash LevelEditor.keyScroll limits the page camera with the shown scale:
 		// posX in [-levelWidth + 275 / scaleX, -275 / scaleX]. posX here carries the
 		// 275 centring that Flash keeps on the page itself.
-		return BASE_HALF_STAGE_WIDTH + clamp(value - BASE_HALF_STAGE_WIDTH, -LEVEL_WIDTH + BASE_HALF_STAGE_WIDTH / displayScale,
-			-BASE_HALF_STAGE_WIDTH / displayScale);
+		// The rotation visualizer's copies lie on the other side of 0,0, so it
+		// opens the camera to the mirrored area as well.
+		var far = SuperSecretOptions.rotationCollisionVisualizer ? LEVEL_WIDTH - BASE_HALF_STAGE_WIDTH / displayScale : -BASE_HALF_STAGE_WIDTH / displayScale;
+		return BASE_HALF_STAGE_WIDTH + clamp(value - BASE_HALF_STAGE_WIDTH, -LEVEL_WIDTH + BASE_HALF_STAGE_WIDTH / displayScale, far);
 	}
 
 	private function clampScrollY(value:Float):Float {
-		return BASE_HALF_STAGE_HEIGHT + clamp(value - BASE_HALF_STAGE_HEIGHT, -LEVEL_HEIGHT + BASE_HALF_STAGE_HEIGHT / displayScale,
-			-BASE_HALF_STAGE_HEIGHT / displayScale);
+		var far = SuperSecretOptions.rotationCollisionVisualizer ? LEVEL_HEIGHT - BASE_HALF_STAGE_HEIGHT / displayScale : -BASE_HALF_STAGE_HEIGHT / displayScale;
+		return BASE_HALF_STAGE_HEIGHT + clamp(value - BASE_HALF_STAGE_HEIGHT, -LEVEL_HEIGHT + BASE_HALF_STAGE_HEIGHT / displayScale, far);
 	}
 
 	private static inline function clamp(value:Float, min:Float, max:Float):Float {
@@ -1308,6 +1437,11 @@ class LevelEditor extends Page {
 		}
 		if (blockLayer != null) {
 			positionLayer(blockLayer, 1);
+		}
+		if (rotationGhosts != null) {
+			positionLayer(rotationGhosts, 1);
+			if (rotationGhosts.visible) rotationGhosts.drawAround(-(posX - BASE_HALF_STAGE_WIDTH), -(posY - BASE_HALF_STAGE_HEIGHT),
+				BASE_HALF_STAGE_WIDTH / displayScale, BASE_HALF_STAGE_HEIGHT / displayScale);
 		}
 		for (layer in drawLayers) {
 			positionLayer(layer, layer.layerScale);
@@ -1325,7 +1459,7 @@ class LevelEditor extends Page {
 		before the scale is applied or every layer whose scale is not 1 drifts by
 		`(layerScale - 1) * half stage`.
 	**/
-	private function positionLayer(layer:Sprite, layerScale:Float):Void {
+	private function positionLayer(layer:DisplayObject, layerScale:Float):Void {
 		layer.x = BASE_HALF_STAGE_WIDTH + Math.round((posX - BASE_HALF_STAGE_WIDTH) * layerScale);
 		layer.y = BASE_HALF_STAGE_HEIGHT + Math.round((posY - BASE_HALF_STAGE_HEIGHT) * layerScale);
 	}
@@ -1345,6 +1479,12 @@ class LevelEditor extends Page {
 			return;
 		}
 		var target = Std.downcast(event.target, DisplayObject);
+		if ((event.ctrlKey || event.commandKey) && SuperSecretOptions.rotationCollisionVisualizer
+			&& (target == null || !isTargetWithinEditorMenu(target)) && !isPointOverMenu(event.stageX, event.stageY)
+			&& event.type == MouseEvent.MOUSE_DOWN && rotationJumpAt(event.stageX, event.stageY)) {
+			event.stopImmediatePropagation();
+			return;
+		}
 		if (target != null && isTargetWithinActiveEditorPopup(target)) {
 			// Editor settings/block-option popups mount directly on the stage. They
 			// are interactive editor chrome, not level-canvas input.

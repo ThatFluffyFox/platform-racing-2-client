@@ -1,6 +1,10 @@
 package pr2.levelEditor;
 
 import openfl.display.Sprite;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
+import pr2.assets.NativeAssetIds.FontAsset;
+import pr2.assets.NativeAssets;
 import pr2.runtime.SvgAsset;
 import pr2.ui.AuthoredScale9;
 import pr2.ui.controls.GameButton;
@@ -10,6 +14,10 @@ import pr2.ui.view.NativeView;
 /** Native editor command bar for tools, layers, history, files, and testing. */
 class LevelEditorMenuView extends NativeView {
 	public final zoomSelect:GameSelect<String>;
+	/** Port-only: "Super Secret Options", shown above Save by 9 + F + B. */
+	public final superSecretButton:GameButton;
+	/** Port-only: under Art 00, the turn a rotation-visualizer Ctrl-click went to. */
+	public final rotationLabel:TextField;
 
 	public function new() {
 		super();
@@ -52,6 +60,30 @@ class LevelEditorMenuView extends NativeView {
 		addChild(zoomSelect);
 		button("undoButton", "Undo", 94.65, 169, 46.09375);
 		button("redoButton", "Redo", 146.15, 169, 46.09375);
+
+		superSecretButton = ownControl(new GameButton("Super Secret Options"));
+		superSecretButton.name = "superSecretButton";
+		superSecretButton.x = -254.6;
+		superSecretButton.y = 169 - 22 - 12;
+		superSecretButton.setSize(140, 22);
+		superSecretButton.visible = false;
+		addChild(superSecretButton);
+
+		rotationLabel = new TextField();
+		rotationLabel.name = "rotationLabel";
+		rotationLabel.x = -255;
+		rotationLabel.y = -160;
+		rotationLabel.width = 170;
+		rotationLabel.height = 18;
+		rotationLabel.mouseEnabled = false;
+		rotationLabel.selectable = false;
+		rotationLabel.background = true;
+		rotationLabel.backgroundColor = 0xFFFFFF;
+		rotationLabel.border = true;
+		rotationLabel.borderColor = 0x666666;
+		rotationLabel.defaultTextFormat = new TextFormat(NativeAssets.font(FontAsset.Interface), 11, 0x000000, true);
+		rotationLabel.visible = false;
+		addChild(rotationLabel);
 	}
 
 	private function panel(parent:Sprite, name:String, x:Float, y:Float, scaleX:Float, scaleY:Float):Void {
