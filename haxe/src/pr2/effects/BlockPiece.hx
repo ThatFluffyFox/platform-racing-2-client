@@ -2,6 +2,9 @@ package pr2.effects;
 
 import openfl.display.DisplayObject;
 import openfl.display.Bitmap;
+import openfl.display.BitmapData;
+import openfl.display.PixelSnapping;
+import openfl.geom.Matrix;
 import openfl.display.Sprite;
 import openfl.events.Event;
 import pr2.runtime.FrameClock;
@@ -76,9 +79,41 @@ class BlockPiece extends Sprite {
 
 	private function exactFrame(kind:String, frame:Int):DisplayObject {
 		var path = 'assets/svg/effects/${kind}_${StringTools.lpad(Std.string(frame), "0", 2)}.svg';
-		var art = pr2.runtime.SvgAsset.create(path);
+		var art = rasterFrame(path);
 		art.name = path;
 		return art;
+	}
+
+	/**
+		Each piece frame rasterized once, shared by every piece. A vector Shape
+		that rotates every frame is redrawn on a canvas and re-uploaded as a new
+		texture each frame in OpenFL's HTML5 renderer; a crumble block breaking
+		spawns up to 20 pieces per hit, which made that thousands of uploads a
+		second. A Bitmap just moves its texture.
+	**/
+	private static final rasterCache:Map<String, {data:BitmapData, x:Float, y:Float}> = new Map();
+
+	/** Raster pixels per art pixel: crisp at the game's usual on-screen scales. */
+	private static inline var RASTER_SCALE:Float = 4;
+
+	private static function rasterFrame(path:String):DisplayObject {
+		var cached = rasterCache.get(path);
+		if (cached == null) {
+			var shape = pr2.runtime.SvgAsset.create(path);
+			var bounds = shape.getBounds(shape);
+			var width = Std.int(Math.max(1, Math.ceil(bounds.width * RASTER_SCALE)) + 2);
+			var height = Std.int(Math.max(1, Math.ceil(bounds.height * RASTER_SCALE)) + 2);
+			var data = new BitmapData(width, height, true, 0);
+			var matrix = new Matrix(RASTER_SCALE, 0, 0, RASTER_SCALE, -bounds.x * RASTER_SCALE + 1, -bounds.y * RASTER_SCALE + 1);
+			data.draw(shape, matrix, null, null, null, true);
+			cached = {data: data, x: bounds.x - 1 / RASTER_SCALE, y: bounds.y - 1 / RASTER_SCALE};
+			rasterCache.set(path, cached);
+		}
+		var bitmap = new Bitmap(cached.data, PixelSnapping.NEVER, true);
+		bitmap.scaleX = bitmap.scaleY = 1 / RASTER_SCALE;
+		bitmap.x = cached.x;
+		bitmap.y = cached.y;
+		return bitmap;
 	}
 
 	private function makeMinePiece(frame:Int):DisplayObject {

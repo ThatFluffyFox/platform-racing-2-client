@@ -139,7 +139,7 @@ class CampaignTestScreen extends Sprite {
 	// can be exercised and screenshotted in the real `Course`/`LevelRenderer`
 	// path without a server. This is the replacement for the old standalone
 	// gameplay harness: pick a layout with `?screen=campaign&debug=1&localLevel=<name>`.
-	// Supported names: `rotate` (default), `flat`, `arrow`, and `safety`.
+	// Supported names: `rotate` (default), `flat`, `arrow`, `crumble`, and `safety`.
 	private function buildLocalLevel():Void {
 		var name = localLevel == null ? "rotate" : localLevel.toLowerCase();
 		var blocks:Array<LevelBlock> = [];
@@ -195,6 +195,18 @@ class CampaignTestScreen extends Sprite {
 					add(ObjectCodes.BLOCK_BRICK, col, 20);
 				}
 				add(ObjectCodes.BLOCK_START1, 20, 19);
+
+			case "crumble":
+				// Crumble sandbox: a tall drop onto stacked crumble blocks, so the
+				// landings break them and spray pieces (for profiling the effect).
+				title = "Local Crumble Test";
+				for (col in 6...34) {
+					add(ObjectCodes.BLOCK_BRICK, col, 30);
+				}
+				for (row in 14...29) for (col in 12...28) {
+					add(ObjectCodes.BLOCK_CRUMBLE, col, row);
+				}
+				add(ObjectCodes.BLOCK_START1, 20, 2);
 
 			case "safety":
 				// Safety-net sandbox: leave a floor gap under the net so the standing
