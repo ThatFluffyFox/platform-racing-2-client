@@ -35,6 +35,10 @@ class SuperSecretOptionsPopup extends Popup {
 		art.mapBoundary.onChange = function(on:Bool):Void SuperSecretOptions.showMapBoundary = on;
 		art.boundaryColor.setColor(SuperSecretOptions.mapBoundaryColor);
 		art.boundaryColor.addEventListener(openfl.events.Event.CHANGE, changeBoundaryColor);
+		art.passableSides.selected = SuperSecretOptions.showPassableSides;
+		art.passableSides.onChange = function(on:Bool):Void SuperSecretOptions.showPassableSides = on;
+		art.passableColor.setColor(SuperSecretOptions.passableSidesColor);
+		art.passableColor.addEventListener(openfl.events.Event.CHANGE, changePassableColor);
 		var binding = LobbyArt.bind(DisplayUtil.directChildByName(art, "close_bt"), function():Void startFadeOut());
 		if (binding != null) bindings.push(binding);
 	}
@@ -43,9 +47,15 @@ class SuperSecretOptionsPopup extends Popup {
 		SuperSecretOptions.mapBoundaryColor = art.boundaryColor.getColor();
 	}
 
+	private function changePassableColor(_):Void {
+		SuperSecretOptions.passableSidesColor = art.passableColor.getColor();
+	}
+
 	override public function remove():Void {
 		art.boundaryColor.removeEventListener(openfl.events.Event.CHANGE, changeBoundaryColor);
 		art.boundaryColor.remove();
+		art.passableColor.removeEventListener(openfl.events.Event.CHANGE, changePassableColor);
+		art.passableColor.remove();
 		for (binding in bindings) LobbyArt.unbind(binding);
 		bindings = [];
 		art.dispose();
@@ -59,15 +69,17 @@ class SuperSecretOptionsView extends NativeView {
 	public final mapBoundary:GameCheckBox;
 	/** The map boundary's colour, a swatch like the editor's other colour pickers. */
 	public final boundaryColor:pr2.lobby.account.ColorPicker;
+	public final passableSides:GameCheckBox;
+	public final passableColor:pr2.lobby.account.ColorPicker;
 
 	public function new() {
 		super();
 		var background = AuthoredScale9.shadowPanel();
 		background.name = "background";
-		background.x = -160;
+		background.x = -170;
 		background.y = -110;
-		background.width = 320;
-		background.height = 222;
+		background.width = 340;
+		background.height = 252;
 		addChild(background);
 
 		label("title", "-- Super Secret Options --", -145, -99, 290, 17.05, 14, true, TextFormatAlign.CENTER);
@@ -113,21 +125,35 @@ class SuperSecretOptionsView extends NativeView {
 		mapBoundary.setSize(100, 22);
 		addChild(mapBoundary);
 
-		boundaryColor = new pr2.lobby.account.ColorPicker();
-		boundaryColor.name = "boundaryColor";
-		boundaryColor.direction = pr2.lobby.account.ColorPicker.LEFT;
-		boundaryColor.x = 133;
-		boundaryColor.y = 25;
-		boundaryColor.width = 20;
-		boundaryColor.height = 20;
-		addChild(boundaryColor);
+		boundaryColor = swatchBeside(mapBoundary, "boundaryColor");
+
+		passableSides = ownControl(new GameCheckBox("Passable sides"));
+		passableSides.name = "passableSidesBox";
+		passableSides.x = -135;
+		passableSides.y = 54;
+		passableSides.setSize(110, 22);
+		addChild(passableSides);
+		passableColor = swatchBeside(passableSides, "passableColor");
 
 		var close = ownControl(new GameButton("Close"));
 		close.name = "close_bt";
 		close.x = -40;
-		close.y = 74;
+		close.y = 102;
 		close.setSize(80, 23.7);
 		addChild(close);
+	}
+
+	/** A colour swatch just after a checkbox's label, centred on the label text. */
+	private function swatchBeside(box:GameCheckBox, name:String):pr2.lobby.account.ColorPicker {
+		var picker = new pr2.lobby.account.ColorPicker();
+		picker.name = name;
+		picker.direction = pr2.lobby.account.ColorPicker.LEFT;
+		addChild(picker);
+		var label = box.labelField;
+		var size = picker.getBounds(picker);
+		picker.x = box.x + label.x + label.textWidth + 4 + 8 - size.x;
+		picker.y = box.y + label.y + label.height / 2 - size.height / 2 - size.y;
+		return picker;
 	}
 
 	public static function rotationText(rotation:Int):String {

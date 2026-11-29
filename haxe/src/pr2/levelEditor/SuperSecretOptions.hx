@@ -22,6 +22,11 @@ class SuperSecretOptions {
 
 	public static var mapBoundaryColor(default, set):Int = 0xFF0000;
 
+	/** Marks block sides a turned player can pass through (see PassableSides), in `passableSidesColor`. */
+	public static var showPassableSides(default, set):Bool = false;
+
+	public static var passableSidesColor(default, set):Int = 0x00FF66;
+
 	/** Called whenever a toggle changes. */
 	public static var onChange:Null<Void->Void>;
 
@@ -53,6 +58,20 @@ class SuperSecretOptions {
 		return value;
 	}
 
+	private static function set_showPassableSides(value:Bool):Bool {
+		if (showPassableSides == value) return value;
+		showPassableSides = value;
+		if (onChange != null) onChange();
+		return value;
+	}
+
+	private static function set_passableSidesColor(value:Int):Int {
+		if (passableSidesColor == value) return value;
+		passableSidesColor = value;
+		if (onChange != null) onChange();
+		return value;
+	}
+
 	/** Back to the defaults (deterministic tests). */
 	public static function resetForTests():Void {
 		onChange = null;
@@ -60,5 +79,7 @@ class SuperSecretOptions {
 		cameraBypassBoundary = false;
 		showMapBoundary = false;
 		mapBoundaryColor = 0xFF0000;
+		showPassableSides = false;
+		passableSidesColor = 0x00FF66;
 	}
 }

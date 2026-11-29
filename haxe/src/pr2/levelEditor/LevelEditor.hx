@@ -70,6 +70,8 @@ class LevelEditor extends Page {
 	public var rotationGhosts(default, null):Null<RotationCollisionGhosts>;
 	/** Port-only Super Secret Options overlay: the level boundary the camera normally stops at. */
 	public var mapBoundary(default, null):Null<MapBoundaryLines>;
+	/** Port-only Super Secret Options overlay: block sides a turned player passes through. */
+	public var passableSides(default, null):Null<PassableSides>;
 	/** The block the last visualizer Ctrl-click left from, and which of its turns it went to. */
 	private var rotationJumpBlock:Null<EditorBlockObject>;
 	private var rotationJumpIndex:Int = -1;
@@ -180,6 +182,8 @@ class LevelEditor extends Page {
 		layerContainer.addChild(rotationGhosts);
 		mapBoundary = new MapBoundaryLines();
 		layerContainer.addChild(mapBoundary);
+		passableSides = new PassableSides();
+		layerContainer.addChild(passableSides);
 		SuperSecretOptions.onChange = syncRotationVisualizer;
 		attachArtLayers();
 		centerOnStart();
@@ -940,6 +944,11 @@ class LevelEditor extends Page {
 				if (mapBoundary.parent != null) mapBoundary.parent.removeChild(mapBoundary);
 			}
 			mapBoundary = null;
+			if (passableSides != null) {
+				passableSides.clear();
+				if (passableSides.parent != null) passableSides.parent.removeChild(passableSides);
+			}
+			passableSides = null;
 			rotationJumpBlock = null;
 			if (SuperSecretOptions.onChange == syncRotationVisualizer) SuperSecretOptions.onChange = null;
 			selectedBlock = null;
@@ -1021,6 +1030,9 @@ class LevelEditor extends Page {
 		}
 		if (mapBoundary != null) {
 			layerContainer.addChild(mapBoundary);
+		}
+		if (passableSides != null) {
+			layerContainer.addChild(passableSides);
 		}
 		activeDrawLayer = drawLayers[0];
 		activeObjectLayer = objectLayers[0];
@@ -1322,6 +1334,12 @@ class LevelEditor extends Page {
 			mapBoundary.setColor(SuperSecretOptions.mapBoundaryColor);
 			if (!mapBoundary.visible) mapBoundary.clear();
 		}
+		if (passableSides != null) {
+			passableSides.visible = SuperSecretOptions.showPassableSides;
+			passableSides.setColor(SuperSecretOptions.passableSidesColor);
+			if (passableSides.visible && blockLayer != null) passableSides.update(blockLayer.blocks);
+			else passableSides.clear();
+		}
 		var on = SuperSecretOptions.rotationCollisionVisualizer;
 		if (rotationGhosts != null) {
 			rotationGhosts.visible = on;
@@ -1340,10 +1358,13 @@ class LevelEditor extends Page {
 
 	/** Keeps the rotated copies in step with block edits (checked every few frames). */
 	private function refreshRotationGhosts():Void {
-		if (!SuperSecretOptions.rotationCollisionVisualizer || rotationGhosts == null || blockLayer == null) return;
+		var ghosts = SuperSecretOptions.rotationCollisionVisualizer && rotationGhosts != null;
+		var sides = SuperSecretOptions.showPassableSides && passableSides != null;
+		if ((!ghosts && !sides) || blockLayer == null) return;
 		if (++rotationGhostFrames < 6) return;
 		rotationGhostFrames = 0;
-		rotationGhosts.update(blockLayer.blocks);
+		if (ghosts) rotationGhosts.update(blockLayer.blocks);
+		if (sides) passableSides.update(blockLayer.blocks);
 	}
 
 	/**
@@ -1460,6 +1481,11 @@ class LevelEditor extends Page {
 		if (rotationGhosts != null) {
 			positionLayer(rotationGhosts, 1);
 			if (rotationGhosts.visible) rotationGhosts.drawAround(-(posX - BASE_HALF_STAGE_WIDTH), -(posY - BASE_HALF_STAGE_HEIGHT),
+				BASE_HALF_STAGE_WIDTH / displayScale, BASE_HALF_STAGE_HEIGHT / displayScale);
+		}
+		if (passableSides != null) {
+			positionLayer(passableSides, 1);
+			if (passableSides.visible) passableSides.drawAround(-(posX - BASE_HALF_STAGE_WIDTH), -(posY - BASE_HALF_STAGE_HEIGHT),
 				BASE_HALF_STAGE_WIDTH / displayScale, BASE_HALF_STAGE_HEIGHT / displayScale);
 		}
 		if (mapBoundary != null) {

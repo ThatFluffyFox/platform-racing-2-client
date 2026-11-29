@@ -678,6 +678,21 @@ class EditorSettingsTest {
 		assertTrue(edge.width > 300 && edge.height > 300, "drawn across the view around the corner");
 		pr2.levelEditor.SuperSecretOptions.cameraBypassBoundary = false;
 		assertClose(275 - 275, editor.posX, "turning the bypass off brings the camera back inside");
+
+		// A wall block, and a block on the tile Flash reads for its -90 ceiling check.
+		var wall = editor.blockLayer.localToGlobal(new Point(450 * 30 + 15, 338 * 30 + 15));
+		editor.blockLayer.addBlockAtStage(ObjectCodes.BLOCK_BASIC1, null, wall.x, wall.y, false);
+		var read = pr2.levelEditor.PassableSides.readTile(450, 338, 0, 30, -90);
+		assertEquals(-339, read.x, "the -90 ceiling check reads across 0,0 (x)");
+		assertEquals(450, read.y, "the -90 ceiling check reads across 0,0 (y)");
+		var door = editor.blockLayer.localToGlobal(new Point(read.x * 30 + 15, read.y * 30 + 15));
+		editor.blockLayer.addBlockAtStage(ObjectCodes.BLOCK_BASIC1, null, door.x, door.y, false);
+		pr2.levelEditor.SuperSecretOptions.showPassableSides = true;
+		var found = editor.passableSides.sides.filter(s -> s.block.segX == 450 && s.block.segY == 338);
+		assertEquals(1, found.length, "the wall block gets one passable side");
+		assertEquals(-90, found[0].rotation, "for players turned -90");
+		assertEquals("bottom", found[0].face, "through its ceiling face");
+		assertEquals("left", found[0].side, "drawn on its left side in the editor");
 		editor.remove();
 		LevelEditor.secretComboClock = haxe.Timer.stamp;
 		pr2.levelEditor.SuperSecretOptions.resetForTests();
