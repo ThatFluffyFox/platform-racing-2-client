@@ -200,6 +200,8 @@ class Course extends Sprite {
 	private var rotationTweenActive:Bool = false;
 	private var currentStageQuality:StageQuality = StageQuality.HIGH;
 	private var keyScrollActive:Bool = false;
+	/** Clip Finder "Target": spectate (free camera, player still) until a block is clicked. **/
+	private var clipTargetPicking:Bool = false;
 	private var scrollLeft:Bool = false;
 	private var scrollRight:Bool = false;
 	private var scrollUp:Bool = false;
@@ -1040,7 +1042,9 @@ class Course extends Sprite {
 			pr2.app.DebugSignal.set("race-phase", "loading");
 			return;
 		}
-		if (!localFinishHandled && !raceEnded && !localDone && !canSpectate) {
+		if (clipTargetPicking) {
+			toggleKeyScroll(true);
+		} else if (!localFinishHandled && !raceEnded && !localDone && !canSpectate) {
 			toggleKeyScroll(false);
 		}
 		reportRacePhase();
@@ -1827,6 +1831,22 @@ class Course extends Sprite {
 		}
 	}
 
+	/**
+		While the Clip Finder waits for a target block the race spectates: the
+		player stops (held keys are let go) and the arrow keys move the camera.
+		Picking a block or cancelling hands control back.
+	**/
+	private function setClipTargetPicking(value:Bool):Void {
+		if (clipTargetPicking == value) return;
+		clipTargetPicking = value;
+		if (value) {
+			input.left = input.right = input.jump = input.down = input.item = false;
+			toggleKeyScroll(true);
+		} else if (!localFinishHandled && !raceEnded && !localDone && !canSpectate) {
+			toggleKeyScroll(false);
+		}
+	}
+
 	private function toggleKeyScroll(active:Bool):Void {
 		if (keyScrollActive == active) {
 			return;
@@ -1911,7 +1931,7 @@ class Course extends Sprite {
 			if (up) input.jump = pressed;
 			if (down) input.down = pressed;
 		}
-		if (keyCode == Keyboard.SPACE || AlternateControls.matches("item", keyCode)) input.item = pressed;
+		if ((keyCode == Keyboard.SPACE || AlternateControls.matches("item", keyCode)) && !(pressed && clipTargetPicking)) input.item = pressed;
 	}
 
 	/** Seconds within which F9, C and D must all be pressed (held keys always count). */
@@ -1989,7 +2009,11 @@ class Course extends Sprite {
 			return;
 		}
 		clipFinder = new ClipFinderSession(level, player, this, characterLayer);
-		clipFinder.onClosed = function():Void clipFinder = null;
+		clipFinder.onClosed = function():Void {
+			clipFinder = null;
+			setClipTargetPicking(false);
+		};
+		clipFinder.onPickingChanged = setClipTargetPicking;
 		clipFinder.onBeginReplay = beginClipReplay;
 		clipFinder.stageToWorld = function(stageX:Float, stageY:Float):Point {
 			var local = globalToLocal(new Point(stageX, stageY));

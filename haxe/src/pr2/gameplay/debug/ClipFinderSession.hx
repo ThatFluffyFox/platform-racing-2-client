@@ -703,9 +703,13 @@ class ClipFinderSession {
 		}
 	}
 
+	/** Told when target picking starts or stops (the race spectates while picking). **/
+	public var onPickingChanged:Null<Bool->Void> = null;
+
 	function setPicking(value:Bool):Void {
 		if (picking == value) return;
 		picking = value;
+		if (onPickingChanged != null) onPickingChanged(value);
 		var stage = panelLayer.stage;
 		if (stage == null) return;
 		if (value) {
