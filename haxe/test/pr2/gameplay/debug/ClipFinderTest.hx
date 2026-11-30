@@ -78,6 +78,7 @@ class ClipFinderTest {
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testStandingOnVanishBlockIsNotRest", testStandingOnVanishBlockIsNotRest);
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testRouteGoesThroughAVanishWall", testRouteGoesThroughAVanishWall);
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testNoRouteSaysWhy", testNoRouteSaysWhy);
+		pr2.DeterministicTestMode.runTest("ClipFinderTest.testFastestRouteCutsPauses", testFastestRouteCutsPauses);
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testLaserRecoilClipsThroughTheCorner", testLaserRecoilClipsThroughTheCorner);
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testRouteUsesLaserRecoilClip", testRouteUsesLaserRecoilClip);
 		pr2.DeterministicTestMode.runTest("ClipFinderTest.testSimulationsKeepTheRealItemUses", testSimulationsKeepTheRealItemUses);
@@ -528,6 +529,8 @@ class ClipFinderTest {
 	/** Recipe scans narrowed to the known run-up, to keep tests quick. **/
 	private static function routeSettings(startX:Float, targetX:Int, targetY:Int):RouteSettings {
 		var settings = new RouteSettings(startX, FLOOR_Y, 90, 50, 75, 1, targetX, targetY);
+		// The quick first-route search (testFastestRouteCutsPauses covers `fastest`).
+		settings.fastest = false;
 		settings.recipeDistances = [202];
 		settings.recipeJumpHolds = [8];
 		settings.recipeSuperCharges = [];
@@ -602,6 +605,8 @@ class ClipFinderTest {
 		// Jump 25 can't get up 8 tiles; the mine's blast can.
 		// Start between the mine (col 14) and the ledge: walking back at the mine blasts the player up and right.
 		var settings = new RouteSettings(500, FLOOR_Y, 90, 50, 25, 1, 21, 9);
+		// The quick first-route search (testFastestRouteCutsPauses covers `fastest`).
+		settings.fastest = false;
 		// Mine moves only (no walks, jumps or clips), so the blast is what gets there.
 		settings.normalMoves = false;
 		settings.clipWallRange = -1;
@@ -646,6 +651,8 @@ class ClipFinderTest {
 	/** Route settings for the small rooms (stats 50/50/50, no clip scans). **/
 	private static function roomRoute(startX:Float, startY:Float, targetX:Int, targetY:Int):RouteSettings {
 		var settings = new RouteSettings(startX, startY, 50, 50, 50, 1, targetX, targetY);
+		// The quick first-route search (testFastestRouteCutsPauses covers `fastest`).
+		settings.fastest = false;
 		settings.clipWallRange = -1;
 		return settings;
 	}
@@ -666,6 +673,42 @@ class ClipFinderTest {
 		var biggest = 0.0;
 		for (i in 1...ghost.length) biggest = Math.max(biggest, Math.abs(ghost[i].x - ghost[i - 1].x) + Math.abs(ghost[i].y - ghost[i - 1].y));
 		assertTrue(biggest < 40, 'the ghost moves smoothly in level space through the turn (largest step $biggest px)');
+	}
+
+	/** The longest run of frames with no key held before the last move of `route`. **/
+	private static function longestPause(route:pr2.gameplay.debug.ClipRoutePlanner.Route):Int {
+		var longest = 0, run = 0;
+		var lastKey = route.script.length - 1;
+		while (lastKey >= 0 && !hasKey(route.script[lastKey])) lastKey--;
+		for (i in 0...lastKey) {
+			run = hasKey(route.script[i]) ? 0 : run + 1;
+			if (run > longest) longest = run;
+		}
+		return longest;
+	}
+
+	private static inline function hasKey(input:pr2.gameplay.player.LocalPlayerInput):Bool {
+		return input.left || input.right || input.jump || input.down || input.item;
+	}
+
+	private static function testFastestRouteCutsPauses():Void {
+		// A step up partway along a room. `extraSpotsAfterRoute` 0 keeps it to cutting pauses.
+		var blocks = boxRoom(16, 8);
+		for (c in 8...15) blocks.push(new LevelBlock(c, 16, BlockType.Basic));
+		var quick = roomRoute(105, FLOOR_Y, 14, 15);
+		var plain = new ClipRoutePlanner(blocks, quick);
+		while (!plain.done) plain.step(50);
+		var fast = roomRoute(105, FLOOR_Y, 14, 15);
+		fast.fastest = true;
+		fast.extraSpotsAfterRoute = 0;
+		var planner = new ClipRoutePlanner(blocks, fast);
+		while (!planner.done) planner.step(50);
+		var slow = plain.route, route = planner.route;
+		assertTrue(slow != null && route != null, "both searches find a route");
+		assertEquals(10, longestPause(slow), "the first-route search waits for the player to stand still before moving");
+		assertEquals(0, longestPause(route), 'the fastest route has no pause: ${route.steps}');
+		assertTrue(route.reachFrame < slow.reachFrame, 'and gets there sooner (${route.reachFrame + 1} frames, not ${slow.reachFrame + 1})');
+		assertEquals(route.reachFrame + 2, planner.foundClip().run.ghost.length, "and replays to the same frame");
 	}
 
 	private static function testItemBlockRollsAreRepeatable():Void {
@@ -791,6 +834,8 @@ class ClipFinderTest {
 
 	private static function testRouteUsesLaserRecoilClip():Void {
 		var settings = new RouteSettings(300, FLOOR_Y, 50, 50, 50, 1, 20, 24);
+		// The quick first-route search (testFastestRouteCutsPauses covers `fastest`).
+		settings.fastest = false;
 		settings.items = new ClipSimulator.ClipItems(1);
 		settings.normalMoves = false;
 		settings.recipeDistances = [];
@@ -1020,6 +1065,8 @@ class ClipFinderTest {
 
 	private static function testRouteUsesHopBackClip():Void {
 		var settings = new RouteSettings(3 * 30 + 15, 12 * 30, 100, 45, 40, 1, 9, 18);
+		// The quick first-route search (testFastestRouteCutsPauses covers `fastest`).
+		settings.fastest = false;
 		settings.normalMoves = false;
 		settings.recipeDistances = [];
 		settings.recipeHopHolds = [1];

@@ -42,6 +42,15 @@ class RouteSettings {
 		cheapest route for finding one sooner in big levels.
 	**/
 	public var targetPull:Float = 1.5;
+	/**
+		Look for the fastest route: costs are in frames, the search goes on
+		for `extraSpotsAfterRoute` more spots after the first route, and the
+		pauses between its moves are cut where it still works without them.
+		False stops at the first route found, costed in moves.
+	**/
+	public var fastest:Bool = true;
+	/** After the first route is found, this many more spots are searched for a faster one. **/
+	public var extraSpotsAfterRoute:Int = 150;
 	/** A step that goes through a block costs this many normal steps, so clips are only used when they pay off. **/
 	public var clipCost:Int = 4;
 	/** Clips are only tried toward a wall within this many tiles (negative = no clip moves). **/
@@ -376,6 +385,11 @@ class ClipRoutePlanner {
 	public function step(maxRuns:Int, ?deadline:Void->Bool):Int {
 		var runs = 0;
 		while (!done && runs < maxRuns && (deadline == null || runs == 0 || !deadline())) {
+			if (polishing) {
+				stepPolish();
+				runs++;
+				continue;
+			}
 			if (stepRecipeScan()) {
 				runs++;
 				continue;
@@ -385,8 +399,10 @@ class ClipRoutePlanner {
 				continue;
 			}
 			if (current == null && !nextSpot()) {
-				done = true;
-				break;
+				// The search is over: speed up the fastest route found, if any.
+				if (route != null) startPolish();
+				else done = true;
+				continue;
 			}
 			var spot = current;
 			if (moveIndex >= currentMoves.length) {
@@ -410,7 +426,7 @@ class ClipRoutePlanner {
 	}
 
 	function nextSpot():Bool {
-		if (open.length == 0 && exploreLater.length > 0 && settings.exploreSpots > exploresStarted) {
+		if (route == null && open.length == 0 && exploreLater.length > 0 && settings.exploreSpots > exploresStarted) {
 			// The ordinary moves ran out: try the mechanics search from the spots
 			// nearest the target (each spot's own moves are already done).
 			exploreLater.sort((a, b) -> Reflect.compare(field.distance(a.tileX, a.tileY), field.distance(b.tileX, b.tileY)));
@@ -429,6 +445,12 @@ class ClipRoutePlanner {
 			if (visited.exists(key)) continue;
 			visited.set(key, true);
 			if (spotsExplored >= settings.maxSpots) return false;
+			var best = route;
+			if (best != null) {
+				// A route is known: look a little further for a faster one, then stop.
+				if (spotsExplored >= foundAtSpots + settings.extraSpotsAfterRoute) return false;
+				if (spot.script.length >= best.reachFrame) continue;
+			}
 			spotsExplored++;
 			if (spot.steps.length >= settings.maxSteps) continue;
 			current = spot;
@@ -494,13 +516,23 @@ class ClipRoutePlanner {
 		var clipped = sim.clipped;
 		var stepName = name + sim.effects() + (clipped ? " (through a block)" : "");
 		var clips = spot.clips + (clipped ? 1 : 0);
-		var cost = spot.cost + (clipped ? settings.clipCost : 1);
 		if (sim.reachFrame >= 0) {
 			// Reached while letting go after the move: the idle frames are part of the route.
-			var reached = script.slice(0, sim.reachFrame + 1);
-			while (reached.length <= sim.reachFrame) reached.push(new LocalPlayerInput());
-			route = new Route(reached, spot.steps.concat([stepName]), clips, sim.reachFrame, sim.picks);
-			done = true;
+			// The fastest route found so far is kept; the search goes on a while for a faster one.
+			var known = route;
+			if (known == null || sim.reachFrame < known.reachFrame) {
+				var reached = script.slice(0, sim.reachFrame + 1);
+				while (reached.length <= sim.reachFrame) reached.push(new LocalPlayerInput());
+				route = new Route(reached, spot.steps.concat([stepName]), clips, sim.reachFrame, sim.picks);
+				if (foundAtSpots < 0) foundAtSpots = spotsExplored;
+			}
+			if (!settings.fastest) {
+				done = true;
+			} else if (settings.extraSpotsAfterRoute <= 0) {
+				// No further search: go straight to cutting the route's pauses.
+				current = null;
+				open.resize(0);
+			}
 			return;
 		}
 		if (sim.respawned) {
@@ -521,11 +553,16 @@ class ClipRoutePlanner {
 			return;
 		}
 		var rested = script.concat([for (_ in 0...sim.idleFrames) new LocalPlayerInput()]);
+		// Cost in frames (the fastest route wins), plus a penalty per clip.
+		var cost = settings.fastest ? rested.length + clips * settings.clipCost * FRAMES_PER_STEP : spot.cost + (clipped ? settings.clipCost : 1);
 		var landed = ' to ${sim.restTileX},${sim.restTileY}' + (sim.restInWater ? " (in water)" : "");
 		insert(new RouteSpot(rested, spot.steps.concat([stepName + landed]), clips, cost, sim));
 	}
 
-	/** About how many tiles one move covers, for the distance part of a spot's priority. **/
+	/** About how many frames one move takes, and how many a tile takes, for the cost and the pull toward the target. **/
+	static inline var FRAMES_PER_STEP:Int = 40;
+	static inline var FRAMES_PER_TILE:Float = 10;
+	/** About how many tiles one move covers (`fastest` off: costs are in moves). **/
 	static inline var TILES_PER_MOVE:Float = 4;
 
 	/**
@@ -534,7 +571,8 @@ class ClipRoutePlanner {
 		the moves still needed at about 4 tiles a move (weighted A*).
 	**/
 	function insert(spot:RouteSpot):Void {
-		spot.priority = spot.cost + settings.targetPull * field.distance(spot.tileX, spot.tileY) / TILES_PER_MOVE;
+		var distance = field.distance(spot.tileX, spot.tileY);
+		spot.priority = spot.cost + settings.targetPull * (settings.fastest ? distance * FRAMES_PER_TILE : distance / TILES_PER_MOVE);
 		var i = open.length;
 		while (i > 0 && (open[i - 1].priority > spot.priority || (open[i - 1].priority == spot.priority && open[i - 1].steps.length > spot.steps.length))) i--;
 		open.insert(i, spot);
@@ -1259,6 +1297,97 @@ class ClipRoutePlanner {
 			return new LocalPlayerInput(tapDir == -1, tapDir == 1, false, false);
 		};
 	}
+
+	/** Spots explored when the first route was found (-1 = none yet). **/
+	var foundAtSpots:Int = -1;
+	/** True while the found route's pauses are being cut (`stepPolish`). **/
+	public var polishing(default, null):Bool = false;
+	/** Start and length of each pause in the route, last first. **/
+	var pauses:Array<{start:Int, length:Int}> = [];
+	var pauseIndex:Int = 0;
+	var pauseTry:Int = 0;
+	var polishPasses:Int = 0;
+	/** Pauses cut so far (for the status). **/
+	public var pausesCut(default, null):Int = 0;
+
+	static inline var MAX_POLISH_PASSES:Int = 3;
+
+	static inline function isIdle(input:LocalPlayerInput):Bool {
+		return !input.left && !input.right && !input.jump && !input.down && !input.item;
+	}
+
+	/**
+		Each move is followed by letting go until the player stands still,
+		which leaves the route pausing between moves. Polishing tries the route
+		without each pause (or with half of it), last pause first, and keeps a
+		cut whenever the target is still reached, and sooner.
+	**/
+	function startPolish():Void {
+		var found = route;
+		pauses = [];
+		pauseIndex = 0;
+		pauseTry = 0;
+		if (found == null || polishPasses >= MAX_POLISH_PASSES) {
+			polishing = false;
+			done = true;
+			return;
+		}
+		polishPasses++;
+		var script = found.script;
+		var i = 0;
+		while (i < script.length) {
+			if (!isIdle(script[i])) {
+				i++;
+				continue;
+			}
+			var start = i;
+			while (i < script.length && isIdle(script[i])) i++;
+			if (i - start >= 2 && i < script.length) pauses.push({start: start, length: i - start});
+		}
+		pauses.reverse();
+		polishing = pauses.length > 0;
+		if (!polishing) done = true;
+	}
+
+	function stepPolish():Void {
+		var found = route;
+		if (found == null || pauseIndex >= pauses.length) {
+			// Another pass while the last one cut something (a cut can open up another).
+			if (found != null && passCuts > 0) {
+				passCuts = 0;
+				startPolish();
+				return;
+			}
+			polishing = false;
+			done = true;
+			return;
+		}
+		var pause = pauses[pauseIndex];
+		var keeps = [0, pause.length >> 1];
+		var keep = keeps[pauseTry];
+		var removed = pause.length - keep;
+		var cutFrom = pause.start + keep;
+		var script = found.script.slice(0, cutFrom).concat(found.script.slice(cutFrom + removed));
+		var picks = [for (pick in found.picks) pick.frame >= cutFrom + removed ? new ItemPick(pick.frame - removed, pick.item) : pick];
+		var sim = simulate(script, 0, false, null, false, picks);
+		if (sim.reachFrame >= 0 && sim.reachFrame < found.reachFrame) {
+			var reached = script.slice(0, sim.reachFrame + 1);
+			while (reached.length <= sim.reachFrame) reached.push(new LocalPlayerInput());
+			route = new Route(reached, found.steps, found.clips, sim.reachFrame, picks);
+			pausesCut++;
+			passCuts++;
+			pauseIndex++;
+			pauseTry = 0;
+			return;
+		}
+		pauseTry++;
+		if (pauseTry >= keeps.length || keeps[pauseTry] == 0) {
+			pauseIndex++;
+			pauseTry = 0;
+		}
+	}
+
+	var passCuts:Int = 0;
 
 	/** The found route's recording (for the ghost), from the start to the frame the target is reached. **/
 	public function recordRoute():Null<RouteSim> {

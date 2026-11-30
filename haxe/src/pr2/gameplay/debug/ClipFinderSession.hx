@@ -653,7 +653,10 @@ class ClipFinderSession {
 		var s = plan.settings;
 		var statsText = routeSets.length > 1 ? ' [stats ${s.speed}/${s.accel}/${s.jump}, ${routeSetIndex + 1} of ${routeSets.length}]' : "";
 		if (route != null) {
-			panel.setStatus('Route found: ${route.steps.length} steps, ${route.clips} clip${route.clips == 1 ? "" : "s"}$statsText');
+			var clipText = '${route.steps.length} steps, ${route.clips} clip${route.clips == 1 ? "" : "s"}, ${route.reachFrame + 1} frames';
+			if (plan.done) panel.setStatus('Route found: $clipText$statsText');
+			else if (plan.polishing) panel.setStatus('Cutting pauses: $clipText (${plan.pausesCut} cut)');
+			else panel.setStatus('Looking for a faster route: best $clipText');
 		} else if (plan.done) {
 			panel.setStatus('No route found (${plan.spotsExplored} spots tried).');
 			// Why the moves ran out, in the info box under the buttons.
