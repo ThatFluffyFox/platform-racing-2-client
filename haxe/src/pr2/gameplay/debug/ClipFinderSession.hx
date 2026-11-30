@@ -174,6 +174,8 @@ class ClipFinderSession {
 	/** Called once per simulation frame by the course. **/
 	public function tick():Void {
 		if (closed) return;
+		// A rotate block turned the course: move the target outline with it.
+		if (targetTileX != null && player.controller.courseRotation != markerRotation) drawTargetMarker();
 		// Simulated items share the game's one item-uses store; keep the real player's.
 		ClipSimulator.keepRealItem(() -> {
 			tickGlitches();
@@ -722,9 +724,13 @@ class ClipFinderSession {
 	/** Picks the solid block under a stage point as the target. Returns false if there is none. **/
 	public function pickAt(stageX:Float, stageY:Float):Bool {
 		if (!picking || stageToWorld == null) return false;
+		// The click lands in the course as the player sees it; on a turned course
+		// that is not the level's own layout, so turn it back before looking the
+		// block up (the search and the route both take level tiles).
 		var world = stageToWorld(stageX, stageY);
-		var tx = ClipSimulator.tileOf(world.x);
-		var ty = ClipSimulator.tileOf(world.y);
+		var unturned = ClipSimulator.toLevel(world.x, world.y, player.controller.courseRotation);
+		var tx = ClipSimulator.tileOf(unturned.x);
+		var ty = ClipSimulator.tileOf(unturned.y);
 		var block = level.blockAt(tx, ty);
 		if (block == null || !block.type.isSolid() || block.type == pr2.level.BlockType.Mine) {
 			// A mine blows up when touched, so it can't be clipped into.
@@ -751,11 +757,26 @@ class ClipFinderSession {
 			return;
 		}
 		panel.targetButton.label = 'Target $tx,$ty (clear)';
-		// Red outline on the chosen block, in world space with the ghost.
+		drawTargetMarker();
+	}
+
+	/** The course turn the target marker was drawn for. **/
+	var markerRotation:Int = 0;
+
+	/**
+		Red outline on the chosen block. The ghost layer is in the course as the
+		player sees it, so the level tile is drawn where the current turn puts it.
+	**/
+	function drawTargetMarker():Void {
+		if (targetMarker != null && targetMarker.parent != null) targetMarker.parent.removeChild(targetMarker);
+		targetMarker = null;
+		if (targetTileX == null || targetTileY == null) return;
 		var t = ClipSimulator.TILE;
+		markerRotation = player.controller.courseRotation;
+		var shown = ClipSimulator.layoutTile(targetTileX, targetTileY, markerRotation);
 		var marker = new Shape();
 		marker.graphics.lineStyle(3, 0xFF2222, 0.9);
-		marker.graphics.drawRect(tx * t, ty * t, t, t);
+		marker.graphics.drawRect(shown.x * t, shown.y * t, t, t);
 		ghostLayer.addChild(marker);
 		targetMarker = marker;
 	}
