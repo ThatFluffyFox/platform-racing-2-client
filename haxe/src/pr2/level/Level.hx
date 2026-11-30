@@ -122,16 +122,35 @@ class Level {
 		return x >= minTileX && y >= minTileY && x <= maxTileX && y <= maxTileY;
 	}
 
+	/**
+		The colliding block on a tile: the last one in `blocks` that is
+		collisionActive and not a marker. Served from a tile index rebuilt when
+		any block moves or changes collision, or the block list changes length.
+	**/
 	public function blockAt(x:Int, y:Int):Null<LevelBlock> {
-		var index = blocks.length;
-		while (index > 0) {
-			index--;
-			var block = blocks[index];
-			if (block.collisionActive && !block.isMarker() && block.x == x && block.y == y) {
-				return block;
+		if (indexVersion != LevelBlock.layoutVersion || indexLength != blocks.length) rebuildTileIndex();
+		var column = tileIndex.get(x);
+		return column == null ? null : column.get(y);
+	}
+
+	private var tileIndex:Map<Int, Map<Int, LevelBlock>> = new Map();
+	private var indexVersion:Int = -1;
+	private var indexLength:Int = -1;
+
+	private function rebuildTileIndex():Void {
+		tileIndex = new Map();
+		for (block in blocks) {
+			if (!block.collisionActive || block.isMarker()) continue;
+			var bx = block.x;
+			var column = tileIndex.get(bx);
+			if (column == null) {
+				column = new Map();
+				tileIndex.set(bx, column);
 			}
+			column.set(block.y, block);
 		}
-		return null;
+		indexVersion = LevelBlock.layoutVersion;
+		indexLength = blocks.length;
 	}
 
 	private function initializeCollisionSlots():Void {
@@ -217,7 +236,15 @@ class LevelBlock {
 		decoded block sprites overlap that tile. Older entries remain display-only
 		and are not promoted when the current block is removed.
 	**/
-	public var collisionActive:Bool = true;
+	public var collisionActive(default, set):Bool = true;
+
+	/** Bumped whenever any block moves or changes collision; Level.blockAt's index follows it. */
+	public static var layoutVersion(default, null):Int = 0;
+
+	private function set_collisionActive(value:Bool):Bool {
+		if (collisionActive != value) layoutVersion++;
+		return collisionActive = value;
+	}
 
 	public function new(x:Int, y:Int, type:BlockType, options:String = "", ?code:Int) {
 		this.worldX = x * Level.DEFAULT_TILE_SIZE;
@@ -241,10 +268,12 @@ class LevelBlock {
 	private inline function get_x():Int return Std.int(Math.floor(worldX / Level.DEFAULT_TILE_SIZE));
 	private inline function get_y():Int return Std.int(Math.floor(worldY / Level.DEFAULT_TILE_SIZE));
 	private inline function set_x(value:Int):Int {
+		layoutVersion++;
 		worldX = value * Level.DEFAULT_TILE_SIZE;
 		return value;
 	}
 	private inline function set_y(value:Int):Int {
+		layoutVersion++;
 		worldY = value * Level.DEFAULT_TILE_SIZE;
 		return value;
 	}

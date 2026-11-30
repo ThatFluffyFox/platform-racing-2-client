@@ -148,6 +148,8 @@ class LocalPlayerController implements ItemRuntimeOwner {
 	// blocks so a trail over a freshly dug (removed) block does not inherit that
 	// authored block's coordinate-keyed removed state.
 	private final snakeTrailBlocks:Map<String, LevelBlock> = new Map();
+	/** Entries in snakeTrailBlocks, so tile lookups skip the string key when there are none. */
+	private var snakeTrailCount:Int = 0;
 	private final blockVisualEvents:Array<BlockVisualEvent> = [];
 	private var itemRandom:Void->Float = Math.random;
 	private var mapMinX:Float = 0;
@@ -254,6 +256,7 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		lastSafeX = x;
 		lastSafeY = y;
 		snakeTrailBlocks.clear();
+		snakeTrailCount = 0;
 		blockVisualEvents.resize(0);
 		blockController.resetPreRaceState();
 		pendingMinePlacements.resize(0);
@@ -2201,9 +2204,11 @@ class LocalPlayerController implements ItemRuntimeOwner {
 	}
 
 	private function getBlockAtTile(tileX:Int, tileY:Int, allowTopHatVanishCollision:Bool = false):Null<LevelBlock> {
-		var trail = snakeTrailBlocks.get(blockKey(tileX, tileY));
-		if (trail != null) {
-			return trail;
+		if (snakeTrailCount > 0) {
+			var trail = snakeTrailBlocks.get(blockKey(tileX, tileY));
+			if (trail != null) {
+				return trail;
+			}
 		}
 		var block = level.blockAt(tileX, tileY);
 		if (block == null || isBlockRemoved(block) || (!block.type.isSolid() && !isBlockFrozen(block))) {

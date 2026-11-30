@@ -100,15 +100,17 @@ class ItemController {
 		var key = owner.blockKey(tileX, tileY);
 		if (!owner.snakeTrailBlocks.exists(key)) {
 			owner.snakeTrailBlocks.set(key, new LevelBlock(tileX, tileY, BlockType.SnakeTrail));
+			owner.snakeTrailCount++;
 		}
 	}
 
 	public function removeSnakeTrail(tileX:Int, tileY:Int):Void {
-		owner.snakeTrailBlocks.remove(owner.blockKey(tileX, tileY));
+		if (owner.snakeTrailBlocks.remove(owner.blockKey(tileX, tileY))) owner.snakeTrailCount--;
 	}
 
 	public function clearSnakeTrails():Void {
 		owner.snakeTrailBlocks.clear();
+		owner.snakeTrailCount = 0;
 	}
 
 	public function snakeTileAtPixel(pixelX:Float, pixelY:Float):{x:Int, y:Int} {

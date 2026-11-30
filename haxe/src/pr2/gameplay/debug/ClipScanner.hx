@@ -633,9 +633,23 @@ class ClipScanner implements CornerScan {
 	inline function get_itemRunUpAttempts():Int return settings.distances.length * itemLaunches;
 
 	/** Runs attempts until `maxRuns` have run or `deadline()` says time is up. Returns runs made. **/
+	/** A clip found by the last run, followed up by the next step. */
+	var pendingClip:Null<{corner:ClipCorner, attempt:ClipAttempt, area:ClipArea}> = null;
+
 	public function step(maxRuns:Int, ?deadline:Void->Bool):Int {
 		var runs = 0;
 		while (!done && runs < maxRuns && (deadline == null || runs == 0 || !deadline())) {
+			if (pendingClip != null) {
+				// The follow-up replay of a clip is long, so it gets a step of its own.
+				var found = pendingClip;
+				pendingClip = null;
+				runs++;
+				var portal = new ClipPortal(found.corner, found.attempt, followClip(found.area, found.attempt));
+				if (settings.passThroughOnly && !(settings.clearPastCounts ? portal.goesThrough : portal.passesThrough)) continue;
+				portals.push(portal);
+				nextCorner();
+				continue;
+			}
 			var corner = corners[cornerIndex];
 			if (area == null) area = cornerArea(corner);
 			if (attemptIndex >= attemptsFor(corner)) {
@@ -649,12 +663,7 @@ class ClipScanner implements CornerScan {
 			var result = ClipSimulator.run(area, attempt);
 			if (result.startBlocked) continue;
 			tested++;
-			if (result.clipped) {
-				var portal = new ClipPortal(corner, attempt, followClip(area, attempt));
-				if (settings.passThroughOnly && !(settings.clearPastCounts ? portal.goesThrough : portal.passesThrough)) continue;
-				portals.push(portal);
-				nextCorner();
-			}
+			if (result.clipped) pendingClip = {corner: corner, attempt: attempt, area: area};
 		}
 		return runs;
 	}
