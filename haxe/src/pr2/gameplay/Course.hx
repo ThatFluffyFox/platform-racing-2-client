@@ -605,6 +605,11 @@ class Course extends Sprite {
 			toggleClipFinder();
 			return true;
 		}
+		if (command == "/fps") {
+			// Port-only diagnostic: game ticks and frames per second.
+			pr2.runtime.RateMeter.toggle();
+			return true;
+		}
 		if (command == "/ihud") {
 			InputViewer.toggle();
 			syncInputViewer();

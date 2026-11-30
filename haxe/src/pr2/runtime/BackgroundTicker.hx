@@ -83,6 +83,8 @@ class BackgroundTicker {
 	}
 
 	static var driving:Bool = false;
+	/** Frames this ticker has driven (for the `/fps` RateMeter). **/
+	public static var drivenFrames(default, null):Int = 0;
 
 	static function tick():Void {
 		var t = now();
@@ -98,6 +100,7 @@ class BackgroundTicker {
 		if (t - lastBrowserFrameMs < STALLED_MS) return;
 		if (t - lastDrivenMs < TICK_MS - 5) return;
 		lastDrivenMs = t;
+		drivenFrames++;
 		driveFrame(target);
 	}
 
