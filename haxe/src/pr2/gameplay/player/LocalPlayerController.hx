@@ -374,12 +374,17 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		updatePendingProjectileDamages();
 		itemController.updateReload();
 		// LocalCharacter.updateKeys applies RIGHT first and LEFT second, so LEFT
-		// determines the facing direction when both keys are held.
-		if (input.right) {
-			facingDirection = 1;
-		}
-		if (input.left) {
-			facingDirection = -1;
+		// determines the facing direction when both keys are held. Only the modes
+		// whose ENTER_FRAME handler calls updateKeys turn the character: landGo,
+		// waterGo and frozenSolidGo. hurtGo, freezeGo and waitGo never read the
+		// keys, so a stunned (hurt) player keeps facing the same way.
+		if (mode == MODE_LAND || mode == MODE_WATER || mode == MODE_FROZEN_SOLID) {
+			if (input.right) {
+				facingDirection = 1;
+			}
+			if (input.left) {
+				facingDirection = -1;
+			}
 		}
 		// Flash's hurtGo loop does not call updateKeys, which is where held items
 		// receive the item-button state. Damage stun must therefore leave the

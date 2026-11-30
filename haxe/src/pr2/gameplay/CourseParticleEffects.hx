@@ -60,7 +60,9 @@ class CourseParticleEffects {
 
 	private function startDjinn(request:DjinnEmitterRequest):Void {
 		clearDjinnSlot(request.target, request.slot);
-		var layer = effectLayer();
+		// DjinnEffects hands PositionedParticleEmitter `owner.parent`: the
+		// particles live in the character's own layer, not EffectBackground.
+		var layer:Null<DisplayObjectContainer> = request.target.parent != null ? request.target.parent : effectLayer();
 		if (layer == null) return;
 		var part = djinnTargetPart(request);
 		if (part == null) return;

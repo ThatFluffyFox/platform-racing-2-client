@@ -80,6 +80,10 @@ class HatEffect {
 	public function step(level:Level, courseRotation:Int, ?playerX:Float, ?playerY:Float, playerCrouching:Bool = false,
 			playerRemoved:Bool = false, donePlaying:Bool = false):Void {
 		display.advanceOneFrame();
+		// PhysicsEffect.go tests isNearLocalPlayer(x, y) with the effect's display
+		// position from before this frame's move (int parameters truncate it).
+		var touchX = Std.int(authoritativeDisplayX);
+		var touchY = Std.int(authoritativeDisplayY);
 		var previousVelX = velX;
 		var previousVelY = velY;
 		var previousGrounded = grounded;
@@ -151,7 +155,7 @@ class HatEffect {
 		if (!donePlaying
 			&& playerX != null
 			&& playerY != null
-			&& BlockCollision.isNearLocalPlayer(rotatedPos.x, rotatedPos.y, playerX, playerY, playerCrouching, playerRemoved)) {
+			&& BlockCollision.isNearLocalPlayer(touchX, touchY, playerX, playerY, playerCrouching, playerRemoved)) {
 			remove();
 			LobbySocket.write('get_hat`$id');
 		}

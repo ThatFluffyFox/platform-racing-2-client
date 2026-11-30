@@ -1030,6 +1030,15 @@ class LevelRenderer extends Sprite {
 		return blockLayer;
 	}
 
+	/**
+		Flash's EffectBackground: above the characters and unrotated like them.
+		Character particles (Speed Burst sparkles, rainbow stars, arrow sparkles)
+		go here; they were in the block layer, under the players.
+	**/
+	public function characterEffectLayer():DisplayObjectContainer {
+		return effectLayer == null ? blockLayer : effectLayer;
+	}
+
 	public function teleportPopCountForTests():Int {
 		var count = 0;
 		for (i in 0...blockLayer.numChildren) {

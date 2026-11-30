@@ -224,7 +224,7 @@ class Course extends Sprite {
 		roster = new CourseRosterController(this);
 		blockVisuals = new CourseBlockVisualController(this);
 		particleEffects = new CourseParticleEffects(function() {
-			return levelRenderer == null ? null : levelRenderer.worldEffectLayer();
+			return levelRenderer == null ? null : levelRenderer.characterEffectLayer();
 		});
 		build();
 		addEventListener(Event.ADDED_TO_STAGE, onAddedToStage);
@@ -563,8 +563,11 @@ class Course extends Sprite {
 		for (id in [for (id in looseHats.keys()) id]) {
 			var hat = looseHats.get(id);
 			if (hat != null) {
-				hat.step(level, levelRenderer.courseRotationDegrees, localCharacter.x, localCharacter.y, localCharacter.crouching,
-					localCharacter.removed, isDonePlaying());
+				// LocalCharacter's ENTER_FRAME ran first in Flash: the hat sees where
+				// the player is after this frame's physics. The display (x/y) is only
+				// synced to that after the loose hats step here.
+				hat.step(level, levelRenderer.courseRotationDegrees, localCharacter.controller.x, localCharacter.controller.y,
+					localCharacter.crouching, localCharacter.removed, isDonePlaying());
 				if (config.gameMode == "hat") {
 					maybeEmitHatToStart(hat);
 				}
@@ -1102,7 +1105,7 @@ class Course extends Sprite {
 			snakeManager.step();
 		}
 		if (raceStarted && eggRound != null) {
-			eggRound.step(level, levelRenderer.courseRotationDegrees, localCharacter.x, localCharacter.y, localCharacter.crouching,
+			eggRound.step(level, levelRenderer.courseRotationDegrees, localCharacter.controller.x, localCharacter.controller.y, localCharacter.crouching,
 				localCharacter.removed, config.gameMode == "egg");
 		}
 		if (raceStarted) {

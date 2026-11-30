@@ -131,6 +131,7 @@ class LocalPlayerControllerTest {
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testMineHitWhileFrozenSolidKeepsFrozenMode", testMineHitWhileFrozenSolidKeepsFrozenMode);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotateRightCompletesCourseRotation", testRotateRightCompletesCourseRotation);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotateLeftCompletesCourseRotation", testRotateLeftCompletesCourseRotation);
+		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testHurtPlayerCannotTurn", testHurtPlayerCannotTurn);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testTurnedCourseCornerClipsLikeFlash", testTurnedCourseCornerClipsLikeFlash);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotationTweenMatchesCourseFrames", testRotationTweenMatchesCourseFrames);
 		pr2.DeterministicTestMode.runTest("LocalPlayerControllerTest.testRotationMapsSafePosition", testRotationMapsSafePosition);
@@ -2438,6 +2439,22 @@ class LocalPlayerControllerTest {
 	}
 
 	private static final ROTATE_BUG_LEVEL:String = "level_id=6520187&version=1&user_id=2696622&credits=&cowboyChance=5&title=Rotate Bug test for port&time=1795977790&note=&min_level=0&song=&gravity=1.0&max_time=120&has_pass=0&live=1&items=1`2`3`4`5`6`7`8`9&gameMode=race&badHats=&data=m4`bbbbdd`444;335;11,1;0;12,1;0;13,1;0;14,-3;1;1,1;0,1;0,1;0,-4;-1,0;1,0;-4,1;0;25;7,-1;2;1,0;-1,5;3,1;0,1;0,1;0;24,1;0,1;0;6,1;0,1;0,1;0;1,1;0,1;0,1;0,1;0,-17;-5,10;2,1;0,1;0,4;-2,1;0,0;1,-1;0,-16;-2,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;6,0;-1,0;-1,0;-1,0;-1,0;-1,0;-1,10;-10;22,-11;20;1,1;1,-1;0;16,-3;1;1,1;0,1;0,1;0,1;0,-4;-2,1;0,1;0,-2;1,-12;-9;31;100-100-100```````````0a624a867ee86239adc27aa432e45897";
+
+	/** Flash's hurtGo never calls updateKeys, so a stunned player keeps facing the same way. */
+	private static function testHurtPlayerCannotTurn():Void {
+		var level = new Level("hurt", "Hurt", 10, 6, 30, 1, new StatDefaults(50, 0.2 + 50 / 60, 2 + 50 / 40), new TilePosition(4, 3),
+			new TilePosition(9, 4), [for (col in 0...10) new LevelBlock(col, 4, BlockType.Basic)]);
+		var player = new LocalPlayerController(level);
+		player.step(new LocalPlayerInput(false, true));
+		assertEquals(1, @:privateAccess player.facingDirection, "facing right after pressing right");
+		@:privateAccess player.setMode(LocalPlayerController.MODE_HURT);
+		@:privateAccess player.hurtFramesRemaining = 20;
+		player.step(new LocalPlayerInput(true, false));
+		assertEquals(1, @:privateAccess player.facingDirection, "pressing left while hurt does not turn the player");
+		@:privateAccess player.setMode(LocalPlayerController.MODE_LAND);
+		player.step(new LocalPlayerInput(true, false));
+		assertEquals(-1, @:privateAccess player.facingDirection, "once recovered, left turns the player again");
+	}
 
 	private static function testRotateLeftCompletesCourseRotation():Void {
 		var level = rotateBlockLevel(BlockType.RotateLeft);
