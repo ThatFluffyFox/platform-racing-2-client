@@ -349,7 +349,7 @@ class CharacterViewTest {
 		view.gotoFrame(40);
 		var blur = Std.downcast(rigRoot.filters[0], BlurFilter);
 		assertTrue(blur != null, "super-jump frame 40 starts the authored horizontal blur");
-		assertClose(25, blur.blurX, "super-jump frame 40 starts at the authored blur width");
+		assertClose(pr2.runtime.BlurSpread.openflAmount(25, 1), blur.blurX, "super-jump frame 40 starts at the authored blur width, as an OpenFL amount");
 		assertClose(0, blur.blurY, "super-jump charge glow remains horizontal");
 		assertClose(0, body.transform.colorTransform.redMultiplier, "super-jump frame 40 replaces the original red channel");
 		assertClose(255, body.transform.colorTransform.redOffset, "super-jump frame 40 starts fully yellow");
@@ -361,7 +361,7 @@ class CharacterViewTest {
 
 		view.gotoFrame(46);
 		blur = Std.downcast(rigRoot.filters[0], BlurFilter);
-		assertClose(11.3636016845703, blur.blurX, "super-jump midpoint tapers the authored blur");
+		assertClose(pr2.runtime.BlurSpread.openflAmount(11.3636016845703, 1), blur.blurX, "super-jump midpoint tapers the authored blur");
 		assertClose(0.26953125, body.transform.colorTransform.redMultiplier, "super-jump midpoint restores the authored color fraction");
 		assertClose(186, body.transform.colorTransform.redOffset, "super-jump midpoint tapers the yellow offset");
 

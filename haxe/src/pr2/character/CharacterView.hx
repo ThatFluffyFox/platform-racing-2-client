@@ -970,7 +970,11 @@ class CharacterView extends Sprite {
 			color.blueOffset,
 			color.alphaOffset
 		);
-		target.filters = blur == null ? DEFAULT_FILTERS : [new BlurFilter(blur.x, blur.y, blur.quality)];
+		// The rig holds Flash's box-blur amounts; OpenFL's blur spreads ~2.4x as far.
+		target.filters = blur == null ? DEFAULT_FILTERS : [
+			new BlurFilter(pr2.runtime.BlurSpread.openflAmount(blur.x, blur.quality), pr2.runtime.BlurSpread.openflAmount(blur.y, blur.quality),
+				blur.quality)
+		];
 	}
 
 	private function positionHeadArtwork():Void {
