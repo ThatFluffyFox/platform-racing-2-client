@@ -93,6 +93,9 @@ class TestCoursePage extends Page {
 		course = new Course(level, data, config, null, null, null, existingMusicSelection);
 		course.removeRaceChat();
 		course.offlineMode = true;
+		// TestCourse.initialize: localPlayer.setColors(0xFFFFFF, -1, ...) - the
+		// level editor's test player is plain white, not the account's colours.
+		course.localCharacter.setColors(0xFFFFFF, -1, 0xFFFFFF, -1, 0xFFFFFF, -1, 0xFFFFFF, -1);
 		course.localCharacter.testMode = true;
 		course.onFinish = function(_):Void clickRestart();
 		addChildAt(course, 0);
