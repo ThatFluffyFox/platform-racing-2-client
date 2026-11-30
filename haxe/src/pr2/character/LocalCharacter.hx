@@ -119,15 +119,18 @@ class LocalCharacter extends Character {
 		if (hasHatFlag(Character.MOON) && !hadMoon) {
 			controller.setGravity(baseGravityMultiplier * 0.85);
 		}
+		// Flash: `if (hadCB && !COWBOY && sbNotUsed) resetStats()` - a running Speed
+		// Burst keeps its doubled stats; its expiry resets them instead.
+		var speedBurstNotUsed = !controller.speedBurstRunning();
 		if (hadCowboy && !hasHatFlag(Character.COWBOY)) {
 			controller.cowboyHatActive = false;
-			controller.resetStats();
+			if (speedBurstNotUsed) controller.resetStats();
 		}
 		// Flash's LocalCharacter.setHats calls ensureCowboyStats every time.
 		if (hasHatFlag(Character.COWBOY)) {
 			controller.ensureCowboyStats();
 		}
-		if (hadSanta && !hasHatFlag(Character.SANTA)) {
+		if (hadSanta && !hasHatFlag(Character.SANTA) && speedBurstNotUsed) {
 			controller.resetStats();
 		}
 		if (hasHatFlag(Character.SANTA) && !hadSanta) {
@@ -226,6 +229,7 @@ class LocalCharacter extends Character {
 		if (!hasHatFlag(Character.JELLYFISH) || stingCooldown > 0 || players == null) {
 			return false;
 		}
+		var stung = false;
 		for (player in players) {
 			if (!(Std.isOfType(player, RemoteCharacter))) {
 				continue;
@@ -233,13 +237,14 @@ class LocalCharacter extends Character {
 			if (player.state == "bumped") {
 				continue;
 			}
+			// Flash maybeSting stings every player in range, not just the first.
 			if (player.x > x - 75 && player.x < x + 75 && player.y > y - 100 && player.y < y + 100) {
 				emitSting(player.tempID);
 				stingCooldown = 135;
-				return true;
+				stung = true;
 			}
 		}
-		return false;
+		return stung;
 	}
 
 	public function initNetworkEmission():Void {
@@ -524,11 +529,17 @@ class LocalCharacter extends Character {
 		syncFromController();
 	}
 
+	/**
+		Flash LocalCharacter.squash: unless already squashed or still recovering,
+		enter squashed mode (60 frames held crouched, 70 frames of recovery
+		blinking) and play the squash sound.
+	**/
 	public function receiveSquash():Void {
-		if (controller.stateSnapshot().mode == "hurt") {
+		if (recoveryFrames > 0 || !controller.beginSquash()) {
 			return;
 		}
-		changeState("crouch");
+		beginRecovery(70);
+		syncFromController();
 		if (onPlayCharacterSound != null) {
 			onPlayCharacterSound({kind: "squash", x: x, y: y, volume: 0.66, target: this});
 		}

@@ -121,6 +121,10 @@ class LocalPlayerController implements ItemRuntimeOwner {
 	public static inline var MODE_JUMP:String = "jump";
 	public static inline var MODE_FROZEN_SOLID:String = "frozenSolid";
 	public static inline var MODE_HURT:String = "hurt";
+	/** Flash `squashed`: a Jigg hat landed on this player (LocalCharacter.squash). */
+	public static inline var MODE_SQUASHED:String = "squashed";
+	private static inline var SQUASHED_FRAMES:Int = 60;
+	private var squashedFramesRemaining:Int = 0;
 
 	private final level:Level;
 	private var accel:Float;
@@ -378,7 +382,7 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		// whose ENTER_FRAME handler calls updateKeys turn the character: landGo,
 		// waterGo and frozenSolidGo. hurtGo, freezeGo and waitGo never read the
 		// keys, so a stunned (hurt) player keeps facing the same way.
-		if (mode == MODE_LAND || mode == MODE_WATER || mode == MODE_FROZEN_SOLID) {
+		if (mode == MODE_LAND || mode == MODE_WATER || mode == MODE_FROZEN_SOLID || mode == MODE_SQUASHED) {
 			if (input.right) {
 				facingDirection = 1;
 			}
@@ -404,6 +408,8 @@ class LocalPlayerController implements ItemRuntimeOwner {
 			hurtStep(input);
 		} else if (mode == MODE_WATER) {
 			waterStep(input);
+		} else if (mode == MODE_SQUASHED) {
+			squashedStep(input);
 		} else {
 			landStep(input);
 		}
@@ -467,6 +473,14 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		itemAvailable = false;
 		speedBurstFromItem = false;
 		activateSpeedBurst(msToFrames(durationMs));
+	}
+
+	/**
+		Flash LocalCharacter.setHats' `sbNotUsed`: false while a used Speed Burst
+		is still running. Its own expiry resets the stats.
+	**/
+	public function speedBurstRunning():Bool {
+		return speedBurstFramesRemaining > 0;
 	}
 
 	public function clearSpeedBurst():Void {
@@ -559,6 +573,31 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		}
 		if (!crownHatActive) {
 			receiveHurtEffect();
+		}
+	}
+
+	/**
+		Flash LocalCharacter.squash -> setMode("squashed"): squashedTime = 60.
+		Returns false when already squashed (the caller checks recovery).
+	**/
+	public function beginSquash():Bool {
+		if (mode == MODE_SQUASHED) return false;
+		setMode(MODE_SQUASHED);
+		squashedFramesRemaining = SQUASHED_FRAMES;
+		return true;
+	}
+
+	/**
+		Flash squashedGo: held crouched (no jump, no super-jump charge) through
+		landGo, then popped up with velY = -5 after 60 frames.
+	**/
+	private function squashedStep(input:LocalPlayerInput):Void {
+		crouching = true;
+		landStep(input);
+		squashedFramesRemaining--;
+		if (squashedFramesRemaining <= 0) {
+			vy = -5;
+			setMode(MODE_LAND);
 		}
 	}
 
@@ -2104,7 +2143,9 @@ class LocalPlayerController implements ItemRuntimeOwner {
 		if (!cheeseHatActive || force != 50 || crouching) {
 			return;
 		}
-		if (level.blockAt(block.x + playerTileOffset, block.y - 1) != null) {
+		// Flash map.getBlockFromSeg: blocks that have been broken are gone.
+		var besideHead = level.blockAt(block.x + playerTileOffset, block.y - 1);
+		if (besideHead != null && !isBlockRemoved(besideHead)) {
 			return;
 		}
 		var above = level.blockAt(block.x, block.y - 1);
