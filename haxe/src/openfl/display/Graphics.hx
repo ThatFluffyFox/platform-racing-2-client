@@ -97,6 +97,9 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __pr2RotatedB:Float = 0;
 	@:noCompletion private var __pr2RotatedC:Float = 0;
 	@:noCompletion private var __pr2RotatedD:Float = 0;
+	// PR2: the subpixel offset the cached bitmap was last drawn with.
+	@:noCompletion private var __pr2DrawnTx:Float = 0;
+	@:noCompletion private var __pr2DrawnTy:Float = 0;
 	@:noCompletion private var __worldTransform:Matrix;
 	#if (js && html5)
 	@:noCompletion private var __canvas:CanvasElement;
@@ -2101,6 +2104,18 @@ import js.html.CanvasRenderingContext2D;
 				__pr2RotatedD = deviceD;
 				__width = rotatedBitmapWidth;
 				__height = rotatedBitmapHeight;
+				// Same drift check as below, for the rotated path's own offset.
+				if (__dirty)
+				{
+					__pr2DrawnTx = __renderTransform.tx;
+					__pr2DrawnTy = __renderTransform.ty;
+				}
+				else if (Math.abs(__renderTransform.tx - __pr2DrawnTx) > 0.25 || Math.abs(__renderTransform.ty - __pr2DrawnTy) > 0.25)
+				{
+					__dirty = true;
+					__pr2DrawnTx = __renderTransform.tx;
+					__pr2DrawnTy = __renderTransform.ty;
+				}
 				return;
 			}
 		}
@@ -2175,6 +2190,27 @@ import js.html.CanvasRenderingContext2D;
 
 		__width = newWidth;
 		__height = newHeight;
+
+		#if !openfl_disable_graphics_pixel_snapping
+		// PR2 change: the bitmap is placed on a whole device pixel and its content
+		// drawn shifted by the leftover subpixel offset, but OpenFL only redrew it
+		// when its size changed. Once the shape moved, the old bitmap kept the old
+		// offset, so overlapping shapes (a hat's colour, art and shading layers,
+		// each drawn at a different time) drifted up to a pixel apart as a
+		// character ran. Redraw once the offset has moved by a quarter pixel;
+		// Flash rasterizes vectors every frame, so it never drifts.
+		if (__dirty)
+		{
+			__pr2DrawnTx = __renderTransform.tx;
+			__pr2DrawnTy = __renderTransform.ty;
+		}
+		else if (Math.abs(__renderTransform.tx - __pr2DrawnTx) > 0.25 || Math.abs(__renderTransform.ty - __pr2DrawnTy) > 0.25)
+		{
+			__dirty = true;
+			__pr2DrawnTx = __renderTransform.tx;
+			__pr2DrawnTy = __renderTransform.ty;
+		}
+		#end
 	}
 
 	// Get & Set Methods
