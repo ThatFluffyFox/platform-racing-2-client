@@ -826,6 +826,13 @@ class ClipRoutePlanner {
 				for (hop in [3, 8, 30]) for (run in [8, 16, 30, 60]) {
 					moves.push(new RouteMove('jump $side (hold $hop, run $run)', hold(dir, run, 0, hop, false)));
 				}
+				// Long held runs: keep holding the direction and jump through a whole
+				// chain (a jump, a rotate block's turn, the landing after it), which
+				// some glitches need (holding right + up after a turn clips through).
+				for (jumpFrom in [0, 15]) {
+					moves.push(new RouteMove('run $side holding jump${jumpFrom == 0 ? "" : ' from frame $jumpFrom'} (150)',
+						hold(dir, LONG_HOLD_FRAMES, jumpFrom, LONG_HOLD_FRAMES - jumpFrom, false)));
+				}
 				// Only one super jump straight up: it is the same for both directions.
 				for (run in (dir == 1 ? [0, 15, 60] : [15, 60])) {
 					var inputs = [for (_ in 0...ClipAttempt.MAX_SUPER_CHARGE) new LocalPlayerInput(false, false, false, true)];
@@ -871,6 +878,11 @@ class ClipRoutePlanner {
 			moves.push(new RouteMove('use $name running $side', withItem(hold(dir, 40, 0, 0, false), 5, 1)));
 			moves.push(new RouteMove('use $name mid-jump $side', withItem(hold(dir, 40, 0, 30, false), 12, 1)));
 			moves.push(new RouteMove('hold $name going $side', withItem(hold(dir, 60, 0, 0, false), 0, 60)));
+			// Use it, then keep running and jumping through a long chain (see movesFrom).
+			for (jumpFrom in [0, 15]) {
+				moves.push(new RouteMove('use $name, run $side holding jump${jumpFrom == 0 ? "" : ' from frame $jumpFrom'}',
+					withItem(hold(dir, LONG_HOLD_FRAMES, jumpFrom, LONG_HOLD_FRAMES - jumpFrom, false), 0, 1)));
+			}
 		}
 		moves.push(new RouteMove('hold $name going up', withItem(hold(0, 60, 0, 30, false), 0, 60)));
 		return moves;
@@ -999,6 +1011,9 @@ class ClipRoutePlanner {
 		Holds `dir` (0 = none) for `frames` frames; jump from `jumpFrame` for
 		`jumpHold` frames (0 = no jump); with `fastFall`, down after the jump.
 	**/
+	/** Frames a long held run lasts: room for a jump, a 30-frame turn and the landing after it. **/
+	static inline var LONG_HOLD_FRAMES:Int = 160;
+
 	static function hold(dir:Int, frames:Int, jumpFrame:Int, jumpHold:Int, fastFall:Bool):Array<LocalPlayerInput> {
 		var length = Std.int(Math.max(frames, jumpFrame + jumpHold));
 		return [for (f in 0...length) {
