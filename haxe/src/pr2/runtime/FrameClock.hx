@@ -32,6 +32,7 @@ class FrameClock {
 	private final diagnostics:FrameRateDiagnostics;
 	private static inline var CREDIT_EPSILON:Float = 0.000001;
 	private static inline var MAX_FIXED_SIMULATION_TICKS_PER_BROWSER_FRAME:Int = 2;
+	private static inline var MAX_CARRIED_SIMULATION_CREDIT:Float = 1;
 	private var lastFrameTimeMs:Null<Float>;
 	private var fixedSimulationCredit:Float = 0;
 	private var smoothSimulationNext:Bool = true;
@@ -226,7 +227,11 @@ class FrameClock {
 			MAX_FIXED_SIMULATION_TICKS_PER_BROWSER_FRAME,
 			Math.floor(fixedSimulationCredit + CREDIT_EPSILON)
 		));
-		fixedSimulationCredit = Math.max(0, fixedSimulationCredit - ticks);
+		// Carry at most one owed tick. After a stall (a slow frame, garbage
+		// collection, a background tab) the unbounded credit was paid back two
+		// ticks per frame, so the whole game ran at double speed for seconds.
+		// Flash never catches up: it just carries on at normal speed.
+		fixedSimulationCredit = Math.min(MAX_CARRIED_SIMULATION_CREDIT, Math.max(0, fixedSimulationCredit - ticks));
 		return ticks;
 	}
 
